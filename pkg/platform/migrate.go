@@ -61,7 +61,7 @@ func RunMigrations(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		if err != nil {
 			return fmt.Errorf("read migration %s: %w", file, err)
 		}
-		for _, stmt := range strings.Split(string(content), ";") {
+		for _, stmt := range strings.Split(stripComments(string(content)), ";") {
 			stmt = strings.TrimSpace(stmt)
 			if stmt == "" {
 				continue
@@ -77,4 +77,19 @@ func RunMigrations(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		}
 	}
 	return nil
+}
+
+// stripComments removes full-line "--" comments before statement
+// splitting — a ";" inside a comment would otherwise produce a bogus
+// fragment (the "--" prefix stays in the previous fragment).
+func stripComments(sqlText string) string {
+	lines := strings.Split(sqlText, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "--") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
 }

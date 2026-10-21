@@ -28,6 +28,29 @@ func Routes() []Route {
 		{Prefix: "/api/v1/proposals", Upstream: "commercial"},
 		{Prefix: "/api/v1/tariffs", Upstream: "commercial"},
 		{Prefix: "/api/v1/crm", Upstream: "commercial"},
+		{Prefix: "/api/v1/assets", Upstream: "equipment"},
+		{Prefix: "/api/v1/terminals", Upstream: "equipment"},
+		{Prefix: "/api/v1/settings", Upstream: "whitelabel"},
+		{Prefix: "/api/v1/refs", Upstream: "whitelabel"},
+		{Prefix: "/api/v1/maintenance", Upstream: "whitelabel"},
+		{Prefix: "/api/v1/notifications", Upstream: "notification"},
+		{Prefix: "/api/v1/wallet", Upstream: "wallet"},
+		{Prefix: "/api/v1/scheduled-payments", Upstream: "wallet"},
+		{Prefix: "/api/v1/payments", Upstream: "charge"},
+		{Prefix: "/api/v1/captures", Upstream: "charge"},
+		{Prefix: "/api/v1/recurring-debits", Upstream: "debit"},
+		{Prefix: "/api/v1/payment-links", Upstream: "link"},
+		{Prefix: "/api/v1/pay/", Upstream: "link"},
+		{Prefix: "/api/v1/vault", Upstream: "vault"},
+		{Prefix: "/api/v1/receivables", Upstream: "settlement"},
+		{Prefix: "/api/v1/settlements", Upstream: "settlement"},
+		{Prefix: "/api/v1/anticipations", Upstream: "settlement"},
+		{Prefix: "/api/v1/reconciliation", Upstream: "settlement"},
+		{Prefix: "/api/v1/points", Upstream: "benefits"},
+		{Prefix: "/api/v1/plans", Upstream: "benefits"},
+		{Prefix: "/api/v1/marketplace", Upstream: "benefits"},
+		{Prefix: "/api/v1/products", Upstream: "products"},
+		{Prefix: "/api/v1/audit", Upstream: "audit"},
 	}
 }
 
@@ -57,6 +80,8 @@ func PublicAllowed(method, path string) bool {
 		return true
 	case method == "GET" && path == "/api/v1/platform/status":
 		return true
+	case method == "POST" && strings.HasPrefix(path, "/api/v1/pay/"):
+		return true // public link checkout: the token is the credential
 	}
 	return false
 }

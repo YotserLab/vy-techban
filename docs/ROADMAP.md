@@ -50,24 +50,37 @@ Fase B concluída.
       decisão atômico, tariffs versionados multinível, crm_leads c/
       funil de stages) — offers/marketplace ficou em benefits/products
       (escopo `catalog:*`); outbox → `commercial.*`; E2E via gateway.
-- [ ] `equipment-service` (assets, terminals).
-- [ ] `whitelabel-service` (settings versionadas, provider_refs,
+- [x] `equipment-service` (assets, terminals) — captures ficaram em
+      charge-service (são pagamento, não ativo).
+- [x] `whitelabel-service` (settings versionadas, provider_refs,
       maintenance_windows).
-- [ ] `notification-service` (notifications, dispatch via NATS).
+- [x] `notification-service` — primeiro **consumer** NATS do case:
+      durable JetStream consumer via `platform.EnsureConsumer`, Nack em
+      falha transiente de persistência para redelivery.
+
+Fase C concluída.
 
 ## Fase D — Motor financeiro (sandbox)
 
-- [ ] `wallet-service` (accounts, ledger entries — imutável).
-- [ ] `charge-service` (payments, captures idempotentes).
-- [ ] `debit-service`, `link-service` (+ rotas públicas `/pay/{token}`
-      via gateway).
-- [ ] `vault-service` (tokenização sandbox — resolve a decisão pendente
-      do monólito como fronteira dedicada).
-- [ ] `settlement-service` (receivables, runs, reconciliação, antecipação
-      simulada, porta de adquirente).
-- [ ] `audit-service` (consumer NATS de `*.event.*`, trilha imutável,
-      exports).
-- [ ] `benefits-service` (points/plans) e `products-service` (seguros,
+- [x] `wallet-service` (accounts, ledger entries — imutável, saldo
+      derivado, débito nunca negativa; rotas `/internal/*` para serviços
+      irmãos: settlement credita via API, nunca lê o banco).
+- [x] `charge-service` (payments sandbox `authorized→captured/
+      cancelled/failed`, métodos card/pix/boleto, captures com
+      idempotência transacional — replay retorna o mesmo capture).
+- [x] `debit-service` (recurring_debits, `day_of_month` 1–28),
+      `link-service` (payment_links static/recurring + checkout público
+      `POST /api/v1/pay/{token}` sem JWT — allowlist no gateway; cobra
+      via charge-service por REST; uso incrementado atomicamente).
+- [x] `vault-service` (tokenização sandbox — só token+metadados, nunca
+      PAN; Luhn validado).
+- [x] `settlement-service` (receivables `scheduled→settled`, runs que
+      creditam wallet via REST, reconciliação payments×receivables,
+      antecipação simulada com fee/net).
+- [x] `audit-service` (consumer de todos os streams `*_EVENTS`, trilha
+      imutável — validado: 12+ eventos de 7 streams auditados no E2E).
+- [x] `benefits-service` (points/plans/offers marketplace com
+      cross-check de person via REST) e `products-service` (seguros,
       capitalização, crédito — adapters determinísticos).
 
 Padrão obrigatório a partir desta fase: **outbox** — mutação + evento na
@@ -75,9 +88,19 @@ mesma transação; relay publica no JetStream.
 
 ## Fase E — Canais
 
+- [x] Integração completa validada: todos os 18 serviços com domínio,
+      roteados pelo gateway, E2E financeiro ponta a ponta (person →
+      wallet → charge → capture idempotente → link público → vault →
+      debit → receivable → settlement run → saldo creditado →
+      reconciliação → trilha de auditoria).
+- [x] Bug real corrigido: `platform.RunMigrations` quebrava statements
+      em `;` dentro de comentários SQL (falhou no `0002_wallet.sql`) —
+      parser agora trata comentários antes de dividir.
 - [ ] Portar SPA do monólito (ou separar em 3 apps: backoffice, portal,
       superapp — decisão aberta).
 - [ ] WebSocket no gateway para notificações em tempo real.
+- [ ] Circuit breaker/retry padronizado nos clientes de serviço irmão
+      (pré-requisito para os experimentos de caos da Fase F).
 
 ## Fase F — Kubernetes + Chaos Engineering
 

@@ -1,27 +1,57 @@
-// Package httpapi is the inbound REST adapter for this service.
-// Internal routes live under /internal/v1/ and must never be exposed by
-// the api-gateway. Public routes under /api/v1/ should be wrapped with
-// platform.RequireScope(jwtSecret, ...) as endpoints are added.
+// Package httpapi is the inbound REST adapter for audit-service.
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
+	"github.com/yotserlab/vy-techban-ms/services/audit-service/internal/domain"
 	"github.com/yotserlab/vy-techban-ms/services/audit-service/internal/ports"
 )
 
 // NewRouter mounts the service API.
 func NewRouter(svc ports.Service, jwtSecret string) http.Handler {
-	_ = jwtSecret // used by RequireScope on public routes
 	mux := http.NewServeMux()
+
+	// ---- internal ----
 	mux.HandleFunc("GET /internal/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		st, err := svc.Status(r.Context())
-		if err != nil {
-			platform.RespondError(w, http.StatusServiceUnavailable, "dependency check failed")
-			return
-		}
-		platform.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "deps": st})
+		writeResult(w, map[string]any{"status": "ok", "deps": st}, err)
 	})
+
+	// ---- audit trail (read-only — the trail is written by the consumer) ----
+	mux.HandleFunc("GET /api/v1/audit/events", platform.RequireScope(jwtSecret, "audit:read",
+		func(w http.ResponseWriter, r *http.Request) {
+			c := platform.ClaimsFrom(r)
+			q := r.URL.Query()
+			// system scope (*) may cross tenants via explicit providerId;
+			// regular tenants always see only their own trail.
+			providerID := c.ProviderID
+			list, err := svc.ListEvents(r.Context(), providerID, q.Get("subject"))
+			writeResult(w, map[string]any{"events": list}, err)
+		}))
+
 	return mux
+}
+
+func writeResult(w http.ResponseWriter, v any, err error) {
+	if writeErr(w, err) {
+		return
+	}
+	platform.WriteJSON(w, http.StatusOK, v)
+}
+
+func writeErr(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, domain.ErrNotFound):
+		platform.RespondError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, domain.ErrInvalidInput):
+		platform.RespondError(w, http.StatusBadRequest, "invalid input")
+	default:
+		platform.RespondError(w, http.StatusInternalServerError, "internal error")
+	}
+	return true
 }

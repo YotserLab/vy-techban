@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
 	"github.com/yotserlab/vy-techban-ms/pkg/version"
 	"github.com/yotserlab/vy-techban-ms/services/audit-service/internal/adapters/httpapi"
+	"github.com/yotserlab/vy-techban-ms/services/audit-service/internal/adapters/natsadapter"
 	"github.com/yotserlab/vy-techban-ms/services/audit-service/internal/adapters/postgres"
 	"github.com/yotserlab/vy-techban-ms/services/audit-service/internal/domain"
 	"github.com/yotserlab/vy-techban-ms/services/audit-service/migrations"
@@ -32,6 +35,7 @@ func run() error {
 	jwtSecret := platform.Env("AUTHZ_JWT_SECRET", "")
 
 	var store domain.Store
+	var jsCtx jetstream.JetStream
 	if dsn := platform.Env("DATABASE_URL", ""); dsn != "" {
 		db, err := platform.OpenPostgres(ctx, dsn)
 		if err != nil {
@@ -48,17 +52,12 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "audit-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
-				if err := platform.EnsureStream(ctx, js, "audit"); err != nil {
-					log.Warn("stream provisioning failed", "err", err)
-				}
-				go (&platform.OutboxRelay{DB: db, JS: js, Log: log}).Run(ctx)
+				jsCtx = js
 			} else {
 				log.Warn("nats unavailable, running without events", "err", err)
 			}
 		}
 	}
-
-	var pub domain.Publisher // wire natsadapter.New(js) when the service emits events
 
 	shutdownTrace, err := platform.InitTracing(ctx, "audit-service", version.Version, log)
 	if err != nil {
@@ -66,7 +65,17 @@ func run() error {
 	}
 	defer func() { _ = shutdownTrace(context.Background()) }()
 
-	svc := domain.NewService(store, pub)
+	svc := domain.NewService(store)
+
+	// Audit consumes every sibling event stream into its immutable trail.
+	// It must NOT consume AUDIT_EVENTS (self-loop) and does NOT emit
+	// outbox events — the trail is terminal.
+	if jsCtx != nil {
+		streams := strings.Split(platform.Env("EVENT_STREAMS",
+			"PROVIDER_EVENTS,PERSON_EVENTS,COMMERCIAL_EVENTS,EQUIPMENT_EVENTS,WHITELABEL_EVENTS,NOTIFICATION_EVENTS,WALLET_EVENTS,CHARGE_EVENTS,DEBIT_EVENTS,LINK_EVENTS,VAULT_EVENTS,SETTLEMENT_EVENTS,BENEFITS_EVENTS,PRODUCTS_EVENTS"), ",")
+		go natsadapter.NewConsumer(jsCtx, svc, streams, log).
+			Run(ctx, platform.EnsureConsumer)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Liveness)

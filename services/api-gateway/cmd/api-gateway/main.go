@@ -29,11 +29,23 @@ func run() error {
 
 	// Upstream table: env-first so compose and k8s can inject service DNS.
 	upstreams := map[string]string{
-		"authn":      platform.Env("AUTHN_URL", "http://localhost:8101"),
-		"authz":      platform.Env("AUTHZ_URL", "http://localhost:8102"),
-		"provider":   platform.Env("PROVIDER_URL", "http://localhost:8110"),
-		"person":     platform.Env("PERSON_URL", "http://localhost:8111"),
-		"commercial": platform.Env("COMMERCIAL_URL", "http://localhost:8112"),
+		"authn":        platform.Env("AUTHN_URL", "http://localhost:8101"),
+		"authz":        platform.Env("AUTHZ_URL", "http://localhost:8102"),
+		"provider":     platform.Env("PROVIDER_URL", "http://localhost:8110"),
+		"person":       platform.Env("PERSON_URL", "http://localhost:8111"),
+		"commercial":   platform.Env("COMMERCIAL_URL", "http://localhost:8112"),
+		"equipment":    platform.Env("EQUIPMENT_URL", "http://localhost:8113"),
+		"whitelabel":   platform.Env("WHITELABEL_URL", "http://localhost:8142"),
+		"notification": platform.Env("NOTIFICATION_URL", "http://localhost:8133"),
+		"wallet":       platform.Env("WALLET_URL", "http://localhost:8120"),
+		"charge":       platform.Env("CHARGE_URL", "http://localhost:8121"),
+		"debit":        platform.Env("DEBIT_URL", "http://localhost:8122"),
+		"link":         platform.Env("LINK_URL", "http://localhost:8132"),
+		"vault":        platform.Env("VAULT_URL", "http://localhost:8123"),
+		"settlement":   platform.Env("SETTLEMENT_URL", "http://localhost:8140"),
+		"benefits":     platform.Env("BENEFITS_URL", "http://localhost:8130"),
+		"products":     platform.Env("PRODUCTS_URL", "http://localhost:8131"),
+		"audit":        platform.Env("AUDIT_URL", "http://localhost:8141"),
 	}
 	jwtSecret := platform.Env("AUTHZ_JWT_SECRET", "")
 	if jwtSecret == "" {

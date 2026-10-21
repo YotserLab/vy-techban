@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
 	"github.com/yotserlab/vy-techban-ms/pkg/version"
 	"github.com/yotserlab/vy-techban-ms/services/notification-service/internal/adapters/httpapi"
+	"github.com/yotserlab/vy-techban-ms/services/notification-service/internal/adapters/natsadapter"
 	"github.com/yotserlab/vy-techban-ms/services/notification-service/internal/adapters/postgres"
 	"github.com/yotserlab/vy-techban-ms/services/notification-service/internal/domain"
 	"github.com/yotserlab/vy-techban-ms/services/notification-service/migrations"
@@ -32,6 +35,7 @@ func run() error {
 	jwtSecret := platform.Env("AUTHZ_JWT_SECRET", "")
 
 	var store domain.Store
+	var jsCtx jetstream.JetStream
 	if dsn := platform.Env("DATABASE_URL", ""); dsn != "" {
 		db, err := platform.OpenPostgres(ctx, dsn)
 		if err != nil {
@@ -52,13 +56,12 @@ func run() error {
 					log.Warn("stream provisioning failed", "err", err)
 				}
 				go (&platform.OutboxRelay{DB: db, JS: js, Log: log}).Run(ctx)
+				jsCtx = js
 			} else {
 				log.Warn("nats unavailable, running without events", "err", err)
 			}
 		}
 	}
-
-	var pub domain.Publisher // wire natsadapter.New(js) when the service emits events
 
 	shutdownTrace, err := platform.InitTracing(ctx, "notification-service", version.Version, log)
 	if err != nil {
@@ -66,7 +69,16 @@ func run() error {
 	}
 	defer func() { _ = shutdownTrace(context.Background()) }()
 
-	svc := domain.NewService(store, pub)
+	svc := domain.NewService(store)
+
+	// First consumer service of the case: turn domain events from
+	// sibling streams into notifications (EVENT_STREAMS, csv).
+	if jsCtx != nil {
+		streams := strings.Split(platform.Env("EVENT_STREAMS",
+			"PROVIDER_EVENTS,PERSON_EVENTS,COMMERCIAL_EVENTS,EQUIPMENT_EVENTS,WHITELABEL_EVENTS"), ",")
+		go natsadapter.NewConsumer(jsCtx, svc, streams, log).
+			Run(ctx, platform.EnsureConsumer)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Liveness)

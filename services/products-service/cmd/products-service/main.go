@@ -12,6 +12,7 @@ import (
 	"github.com/yotserlab/vy-techban-ms/pkg/version"
 	"github.com/yotserlab/vy-techban-ms/services/products-service/internal/adapters/httpapi"
 	"github.com/yotserlab/vy-techban-ms/services/products-service/internal/adapters/postgres"
+	"github.com/yotserlab/vy-techban-ms/services/products-service/internal/adapters/upstream"
 	"github.com/yotserlab/vy-techban-ms/services/products-service/internal/domain"
 	"github.com/yotserlab/vy-techban-ms/services/products-service/migrations"
 )
@@ -58,15 +59,13 @@ func run() error {
 		}
 	}
 
-	var pub domain.Publisher // wire natsadapter.New(js) when the service emits events
-
 	shutdownTrace, err := platform.InitTracing(ctx, "products-service", version.Version, log)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = shutdownTrace(context.Background()) }()
 
-	svc := domain.NewService(store, pub)
+	svc := domain.NewService(store, upstream.NewPersonClient(platform.Env("PERSON_URL", "http://localhost:8111")))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Liveness)

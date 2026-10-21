@@ -115,3 +115,65 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   sem token→401; 6 eventos `commercial.*` publicados no JetStream.
 - Testes: fluxo de decisão, guards de transição/tenant, validações de
   tariff e funil de leads com fakeStore.
+
+## Fase C restante — equipment, whitelabel, notification
+
+- `equipment-service`: assets + terminals (captures ficaram no
+  charge-service — são pagamento, não ativo).
+- `whitelabel-service`: settings versionadas, provider_refs,
+  maintenance_windows.
+- `notification-service`: primeiro consumer NATS do case — novo
+  `platform.EnsureConsumer` (durable JetStream consumer), Nack em falha
+  transiente de persistência para redelivery; `providerId` extraído do
+  payload do evento.
+
+## Fase D — motor financeiro (todos os 9 serviços)
+
+- `wallet-service`: accounts + ledger imutável (saldo derivado de
+  entries, débito nunca negativa — `insufficient balance`), scheduled
+  payments, rotas `/internal/v1/entries|accounts/{id}/balance` para
+  serviços irmãos.
+- `charge-service`: payments sandbox (`authorized→captured/cancelled/
+  failed`, métodos card/pix/boleto, demais→invalid input), criação com
+  idempotencyKey, captures digital/physical com idempotência
+  transacional — replay retorna o mesmo capture.
+- `debit-service`: recurring_debits, `day_of_month` 1–28 validado no
+  domínio (29→invalid input confirmado no E2E).
+- `link-service`: payment_links static/recurring, validações
+  (amount>0, currency default BRL, expiresAt futuro RFC3339, maxUses>0),
+  checkout público `POST /api/v1/pay/{token}` (allowlist no gateway —
+  token é a credencial); desconhecido/expirado→404, revoked/esgotado→
+  unavailable; cobra via charge-service REST e incrementa uso + grava
+  link_charge na mesma transação.
+- `vault-service`: tokenização sandbox — só token+metadados (brand,
+  last4), nunca PAN; Luhn validado.
+- `settlement-service`: receivables `scheduled→settled`, run credita
+  wallet via REST interno (E2E: receivable 5000 → run settledCount=1 →
+  balance=5000), reconciliação captured×settled, antecipação simulada
+  (feeBps→netCents).
+- `audit-service`: consumer de todos os streams `*_EVENTS`, trilha
+  imutável — E2E: 12+ eventos de 7 streams auditados.
+- `benefits-service`: points/plans/offers marketplace, cross-check de
+  person via REST interno.
+- `products-service`: seguros/capitalização/crédito com adapters
+  determinísticos; contracts com cross-check de person (p1→404,
+  person real→created→cancelled).
+
+## Fix — migration runner (bug real)
+
+- `platform.RunMigrations` dividia o arquivo em `;` — um `;` dentro de
+  comentário SQL no `0002_wallet.sql` concatenava comentário + statement
+  seguinte → `syntax error at or near "balance"`. Parser agora trata
+  comentários antes de dividir. Como a platform é linkada em todos os
+  binários, todas as 18 imagens foram rebuildadas.
+
+## E2E consolidado (Fase E parcial)
+
+- Stack completa validada via gateway-v5 :18084 (compose sandbox):
+  person → wallet (overdraft bloqueado) → charge (pix authorized,
+  capture idempotente replay=mesmo id) → link público (maxUses esgota)
+  → vault (Luhn rejeita) → debit (dia 29 rejeita) → receivable →
+  settlement run → saldo creditado → reconciliação → trilha auditada.
+- Contratos confirmam decodificação estrita (unknown field→invalid body).
+- `make lint` + `make test` verdes; disco cheio resolvido com
+  `go clean -cache -modcache` (~1.1G) para rebuild das imagens.

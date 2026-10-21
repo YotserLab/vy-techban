@@ -58,15 +58,13 @@ func run() error {
 		}
 	}
 
-	var pub domain.Publisher // wire natsadapter.New(js) when the service emits events
-
 	shutdownTrace, err := platform.InitTracing(ctx, "wallet-service", version.Version, log)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = shutdownTrace(context.Background()) }()
 
-	svc := domain.NewService(store, pub)
+	svc := domain.NewService(store)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Liveness)

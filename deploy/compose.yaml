@@ -92,6 +92,18 @@ services:
       PROVIDER_URL: http://provider-service:8110
       PERSON_URL: http://person-service:8111
       COMMERCIAL_URL: http://commercial-service:8112
+      EQUIPMENT_URL: http://equipment-service:8113
+      WHITELABEL_URL: http://whitelabel-service:8142
+      NOTIFICATION_URL: http://notification-service:8133
+      WALLET_URL: http://wallet-service:8120
+      CHARGE_URL: http://charge-service:8121
+      DEBIT_URL: http://debit-service:8122
+      LINK_URL: http://link-service:8132
+      VAULT_URL: http://vault-service:8123
+      SETTLEMENT_URL: http://settlement-service:8140
+      BENEFITS_URL: http://benefits-service:8130
+      PRODUCTS_URL: http://products-service:8131
+      AUDIT_URL: http://audit-service:8141
     ports: ["8080:8080"]
 
   authn-service:
@@ -196,6 +208,7 @@ services:
       <<: *common-env
       PORT: "8130"
       DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/benefits?sslmode=disable
+      PERSON_URL: http://person-service:8111
     ports: ["8130:8130"]
 
   products-service:
@@ -205,6 +218,7 @@ services:
       <<: *common-env
       PORT: "8131"
       DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/products?sslmode=disable
+      PERSON_URL: http://person-service:8111
     ports: ["8131:8131"]
 
   link-service:
@@ -214,6 +228,7 @@ services:
       <<: *common-env
       PORT: "8132"
       DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/link?sslmode=disable
+      CHARGE_URL: http://charge-service:8121
     ports: ["8132:8132"]
 
   notification-service:
@@ -233,6 +248,8 @@ services:
       <<: *common-env
       PORT: "8140"
       DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/settlement?sslmode=disable
+      WALLET_URL: http://wallet-service:8120
+      CHARGE_URL: http://charge-service:8121
     ports: ["8140:8140"]
 
   audit-service:

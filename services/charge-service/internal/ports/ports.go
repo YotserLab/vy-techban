@@ -3,9 +3,19 @@
 // (internal/domain) — Go interfaces live on the consumer side.
 package ports
 
-import "context"
+import (
+	"context"
+
+	"github.com/yotserlab/vy-techban-ms/services/charge-service/internal/domain"
+)
 
 // Service is the driving port implemented by domain.Service.
 type Service interface {
 	Status(ctx context.Context) (map[string]string, error)
+	CreatePayment(ctx context.Context, providerID, partnerID, personID, method string, amountCents int64, currency, externalID, idemKey string) (*domain.Payment, bool, error)
+	GetPayment(ctx context.Context, providerID, id string) (*domain.Payment, error)
+	ListPayments(ctx context.Context, providerID, status string) ([]domain.Payment, error)
+	SetPaymentStatus(ctx context.Context, providerID, id, status string) error
+	CapturePayment(ctx context.Context, providerID, terminalID, partnerID, personID, method string, amountCents int64, currency, channel, idemKey string) (*domain.Payment, *domain.Capture, bool, error)
+	ListCaptures(ctx context.Context, providerID, personID string) ([]domain.CaptureView, error)
 }

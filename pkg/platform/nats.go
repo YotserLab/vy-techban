@@ -54,6 +54,26 @@ func EnsureStream(ctx context.Context, js jetstream.JetStream, prefix string) er
 	return nil
 }
 
+// EnsureConsumer idempotently provisions a durable pull consumer on an
+// existing stream. Consumer services (notification, audit) call it once
+// at boot for every stream they follow; a missing stream returns an
+// error the caller should log and retry/skip, not crash on.
+func EnsureConsumer(ctx context.Context, js jetstream.JetStream, stream, durable string) (jetstream.Consumer, error) {
+	s, err := js.Stream(ctx, stream)
+	if err != nil {
+		return nil, fmt.Errorf("stream %s: %w", stream, err)
+	}
+	c, err := s.CreateOrUpdateConsumer(ctx, jetstream.ConsumerConfig{
+		Durable:       durable,
+		FilterSubject: ">",
+		AckPolicy:     jetstream.AckExplicitPolicy,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("consumer %s on %s: %w", durable, stream, err)
+	}
+	return c, nil
+}
+
 // NATSCheck returns a readiness Check for a NATS connection.
 func NATSCheck(nc *nats.Conn) Check {
 	return func(_ context.Context) error {

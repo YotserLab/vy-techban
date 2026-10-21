@@ -1,32 +1,53 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"errors"
+	"time"
 
-// ---- driven ports (owned by the domain, implemented by adapters) ----
+	"github.com/yotserlab/vy-techban-ms/pkg/platform"
+)
 
-// Store is the driven port for persistence of this bounded context.
-// Domain-specific methods are declared here; adapters/postgres implements.
+var (
+	ErrNotFound     = errors.New("not found")
+	ErrConflict     = errors.New("conflict")
+	ErrInvalidInput = errors.New("invalid input")
+)
+
+// AuditEvent is one immutable row of the event trail, captured from a
+// JetStream message of a sibling service.
+type AuditEvent struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"providerId,omitempty"`
+	Stream     string `json:"stream"`
+	Seq        uint64 `json:"seq"`
+	Subject    string `json:"subject"`
+	Payload    string `json:"payload"`
+	ReceivedAt string `json:"receivedAt"`
+}
+
+// ---- driven ports (owned by the domain) ----
+
+// Store is the driven port for persistence. Note: no outbox — audit rows
+// are terminal by definition (emitting an event per recorded event
+// would loop back into the streams audit itself consumes).
 type Store interface {
 	Ping(ctx context.Context) error
+	// Record appends an event; ErrConflict on (stream, seq) replay means
+	// "already recorded" — callers treat it as success (idempotent).
+	Record(ctx context.Context, e *AuditEvent) error
+	List(ctx context.Context, providerID, subject string) ([]AuditEvent, error)
 }
 
-// Publisher is the driven port for domain events (NATS JetStream).
-type Publisher interface {
-	Publish(ctx context.Context, subject string, payload []byte) error
-}
-
-// Service implements the driving port: the use cases of this bounded
-// context. It orchestrates driven ports and holds no I/O concerns.
+// Service implements the audit use cases.
 type Service struct {
 	store Store
-	pub   Publisher
 }
 
-func NewService(store Store, pub Publisher) *Service {
-	return &Service{store: store, pub: pub}
+func NewService(store Store) *Service {
+	return &Service{store: store}
 }
 
-// Status is a placeholder use case proving the wiring end to end.
 func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	if s.store == nil {
 		return map[string]string{"db": "not configured"}, nil
@@ -36,3 +57,27 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	}
 	return map[string]string{"db": "up"}, nil
 }
+
+// RecordEvent appends one consumed event to the trail. Duplicate
+// deliveries (same stream+seq) are acknowledged silently.
+func (s *Service) RecordEvent(ctx context.Context, providerID, stream, subject string, seq uint64, payload string) error {
+	if stream == "" || subject == "" || seq == 0 {
+		return ErrInvalidInput
+	}
+	e := &AuditEvent{
+		ID: platform.NewID(), ProviderID: providerID, Stream: stream,
+		Seq: seq, Subject: subject, Payload: payload, ReceivedAt: nowRFC3339(),
+	}
+	err := s.store.Record(ctx, e)
+	if errors.Is(err, ErrConflict) {
+		return nil // already recorded — at-least-once dedup
+	}
+	return err
+}
+
+// ListEvents reads the trail, optionally filtered by subject.
+func (s *Service) ListEvents(ctx context.Context, providerID, subject string) ([]AuditEvent, error) {
+	return s.store.List(ctx, providerID, subject)
+}
+
+func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }

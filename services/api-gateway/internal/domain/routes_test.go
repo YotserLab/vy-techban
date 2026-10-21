@@ -24,7 +24,7 @@ func TestRouteForLongestPrefix(t *testing.T) {
 }
 
 func TestRouteForUnknownPath(t *testing.T) {
-	if _, ok := RouteFor("/api/v1/wallet"); ok {
+	if _, ok := RouteFor("/api/v1/not-a-real-prefix"); ok {
 		t.Error("unrouted prefix should not match")
 	}
 	if _, ok := RouteFor("/other"); ok {

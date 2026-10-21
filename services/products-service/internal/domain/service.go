@@ -1,32 +1,85 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
 
-// ---- driven ports (owned by the domain, implemented by adapters) ----
+	"github.com/yotserlab/vy-techban-ms/pkg/platform"
+)
 
-// Store is the driven port for persistence of this bounded context.
-// Domain-specific methods are declared here; adapters/postgres implements.
+var (
+	ErrNotFound          = errors.New("not found")
+	ErrInvalidInput      = errors.New("invalid input")
+	ErrInvalidTransition = errors.New("invalid transition")
+)
+
+// Contract kinds — the only financial products modeled (sandbox).
+var contractKinds = map[string]bool{
+	"insurance":      true,
+	"capitalization": true,
+	"credit":         true,
+}
+
+// Deterministic sandbox fee tables (basis points), ported from the
+// monolith's offline adapters — no real provider calls ever.
+var kindFeeBps = map[string]int64{
+	"insurance":      350,
+	"capitalization": 150,
+	"credit":         500,
+}
+
+// Quote is a deterministic sandbox quote for a financial product.
+type Quote struct {
+	Kind         string `json:"kind"`
+	AmountCents  int64  `json:"amountCents"`
+	FeeBps       int64  `json:"feeBps"`
+	PremiumCents int64  `json:"premiumCents"`
+	Currency     string `json:"currency"`
+	Reference    string `json:"reference"`
+	Sandbox      bool   `json:"sandbox"`
+}
+
+// Contract is a product contract projection — quoted/active/cancelled.
+type Contract struct {
+	ID           string `json:"id"`
+	ProviderID   string `json:"providerId"`
+	Kind         string `json:"kind"`
+	PersonID     string `json:"personId,omitempty"`
+	ExternalRef  string `json:"externalRef,omitempty"`
+	Status       string `json:"status"`
+	PremiumCents *int64 `json:"premiumCents,omitempty"`
+	CreatedAt    string `json:"createdAt"`
+}
+
+// ---- driven ports (owned by the domain) ----
+
+// Store is the driven port for persistence.
 type Store interface {
 	Ping(ctx context.Context) error
+	CreateContract(ctx context.Context, c *Contract) error
+	ListContracts(ctx context.Context, providerID, kind string) ([]Contract, error)
+	CancelContract(ctx context.Context, providerID, id string) error
 }
 
-// Publisher is the driven port for domain events (NATS JetStream).
-type Publisher interface {
-	Publish(ctx context.Context, subject string, payload []byte) error
+// PersonChecker is the driven port for person-service's internal API.
+type PersonChecker interface {
+	PersonExists(ctx context.Context, providerID, personID string) (bool, error)
 }
 
-// Service implements the driving port: the use cases of this bounded
-// context. It orchestrates driven ports and holds no I/O concerns.
+// Service implements the products use cases.
 type Service struct {
-	store Store
-	pub   Publisher
+	store   Store
+	persons PersonChecker
 }
 
-func NewService(store Store, pub Publisher) *Service {
-	return &Service{store: store, pub: pub}
+func NewService(store Store, persons PersonChecker) *Service {
+	return &Service{store: store, persons: persons}
 }
 
-// Status is a placeholder use case proving the wiring end to end.
 func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	if s.store == nil {
 		return map[string]string{"db": "not configured"}, nil
@@ -36,3 +89,77 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	}
 	return map[string]string{"db": "up"}, nil
 }
+
+// QuoteProduct returns a deterministic sandbox quote: premium =
+// amount * feeBps / 10000, reference = sha256(personID|amount).
+func (s *Service) QuoteProduct(_ context.Context, kind, personID string, amountCents int64) (*Quote, error) {
+	fee, ok := kindFeeBps[kind]
+	if !ok || amountCents <= 0 {
+		return nil, ErrInvalidInput
+	}
+	return &Quote{
+		Kind: kind, AmountCents: amountCents, FeeBps: fee,
+		PremiumCents: amountCents * fee / 10000, Currency: "BRL",
+		Reference: sandboxReference(kind[:3], personID, amountCents),
+		Sandbox:   true,
+	}, nil
+}
+
+// IssueContract derives a deterministic issue reference from a quote
+// (sandbox issuance — never a real provider call).
+func (s *Service) IssueContract(_ context.Context, q Quote) (string, error) {
+	if q.AmountCents <= 0 || q.Reference == "" {
+		return "", ErrInvalidInput
+	}
+	return sandboxReference(q.Kind[:3]+"-issue", q.Reference, q.AmountCents), nil
+}
+
+// CreateContract records a contract in "quoted" status; when personID is
+// given it must exist in the tenant (person-service internal lookup).
+func (s *Service) CreateContract(ctx context.Context, providerID, kind, personID, externalRef string, premiumCents *int64) (*Contract, error) {
+	if providerID == "" || !contractKinds[kind] {
+		return nil, ErrInvalidInput
+	}
+	if premiumCents != nil && *premiumCents < 0 {
+		return nil, ErrInvalidInput
+	}
+	if personID != "" {
+		ok, err := s.persons.PersonExists(ctx, providerID, personID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrNotFound
+		}
+	}
+	c := &Contract{
+		ID: platform.NewID(), ProviderID: providerID, Kind: kind,
+		PersonID: personID, ExternalRef: externalRef, Status: "quoted",
+		PremiumCents: premiumCents, CreatedAt: nowRFC3339(),
+	}
+	if err := s.store.CreateContract(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (s *Service) ListContracts(ctx context.Context, providerID, kind string) ([]Contract, error) {
+	return s.store.ListContracts(ctx, providerID, kind)
+}
+
+// CancelContract transitions quoted|active → cancelled (monolith rule).
+func (s *Service) CancelContract(ctx context.Context, providerID, id string) error {
+	return s.store.CancelContract(ctx, providerID, id)
+}
+
+// sandboxReference derives a deterministic external reference so
+// simulations are reproducible without any provider call.
+func sandboxReference(prefix string, parts ...any) string {
+	h := sha256.New()
+	for _, p := range parts {
+		fmt.Fprintf(h, "%v|", p)
+	}
+	return "sandbox-" + prefix + "-" + hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }
