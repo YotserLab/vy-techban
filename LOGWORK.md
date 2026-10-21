@@ -66,3 +66,31 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
 - Observabilidade E2E confirmada: Jaeger registra trace distribuído do
   login (api-gateway → authn → provider, 5 spans); Prometheus e Grafana
   (datasource provisionada) respondendo. Fase B concluída com compose.
+
+## person-service — primeiro domínio real (Fase C, parcial)
+
+- Regras portadas do monólito (`store.go`/`domains.go`): persons PF/PJ
+  com `UNIQUE(provider_id, document)`; `partner_id` opcional;
+  `person_relationships` bidirecional, sem auto-relacionamento e ambos
+  os lados obrigatoriamente do mesmo tenant.
+- Domínio puro + porta driven `Store` + adapter postgres com outbox:
+  eventos `person.person.created` e `person.relationship.created`
+  publicados no JetStream (stream `PERSON_EVENTS`).
+- HTTP: `GET/POST /api/v1/persons`, `GET /api/v1/persons/{id}`,
+  `GET /api/v1/persons/{id}/relationships`,
+  `POST /api/v1/persons/relationships`, `GET /internal/v1/persons/{id}`
+  (lookup para serviços irmãos) — escopos `directory:read/write`,
+  tenant extraído do JWT (`ClaimsFrom`), nunca de headers forjáveis.
+- Gateway: upstream `person` (`PERSON_URL`) e prefixo `/api/v1/persons`.
+- Bug de ambiente: o banco `person` já tinha `0001_init.sql` aplicada
+  (skeleton antigo, só outbox) — nova migration teve que ir para
+  `0002_persons.sql` (regra: nunca editar migration já aplicada).
+- Recreate de containers impossível no sandbox (daemon não mata
+  containers): validação feita com `person-v2`/`gateway-v2` criados
+  manualmente na `deploy_default` com `--cap-drop ALL`.
+- E2E via gateway: create PF/PJ, list, search `?q=`, get, dup doc→409,
+  kind inválido→400, relationship + leitura bidirecional, self→400,
+  related inexistente→404, sem token→401; outbox publicada (3 eventos).
+- Testes de domínio com fakeStore: validações, conflito tenant+documento,
+  guarda de relacionamento (self/kind/missing/cross-tenant), leitura
+  bidirecional. `make lint` e `make test` verdes.

@@ -1,32 +1,70 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
 
-// ---- driven ports (owned by the domain, implemented by adapters) ----
+	"github.com/yotserlab/vy-techban-ms/pkg/platform"
+)
 
-// Store is the driven port for persistence of this bounded context.
-// Domain-specific methods are declared here; adapters/postgres implements.
-type Store interface {
-	Ping(ctx context.Context) error
+var (
+	ErrNotFound     = errors.New("not found")
+	ErrConflict     = errors.New("conflict")
+	ErrInvalidInput = errors.New("invalid input")
+)
+
+// Person is a customer directory entry (PF/PJ) inside a provider tenant.
+// PartnerID is set when the person is scoped to a white-label partner.
+type Person struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"providerId"`
+	PartnerID  string `json:"partnerId,omitempty"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Document   string `json:"document"`
+	Email      string `json:"email,omitempty"`
+	Status     string `json:"status"`
+	CreatedAt  string `json:"createdAt"`
 }
 
-// Publisher is the driven port for domain events (NATS JetStream).
+// Relationship links two persons of the same tenant (socio, procurador,
+// representante legal...). ListRelationships reads both directions.
+type Relationship struct {
+	ID        string `json:"id"`
+	PersonID  string `json:"personId"`
+	RelatedID string `json:"relatedId"`
+	Kind      string `json:"kind"`
+	CreatedAt string `json:"createdAt"`
+}
+
+// ---- driven ports (owned by the domain) ----
+
+// Store is the driven port for persistence.
+type Store interface {
+	Ping(ctx context.Context) error
+	CreatePerson(ctx context.Context, p *Person) error
+	GetPerson(ctx context.Context, providerID, id string) (*Person, error)
+	ListPersons(ctx context.Context, providerID, q string) ([]Person, error)
+	CreateRelationship(ctx context.Context, providerID string, r *Relationship) error
+	ListRelationships(ctx context.Context, providerID, personID string) ([]Relationship, error)
+}
+
+// Publisher is the driven port for domain events.
 type Publisher interface {
 	Publish(ctx context.Context, subject string, payload []byte) error
 }
 
-// Service implements the driving port: the use cases of this bounded
-// context. It orchestrates driven ports and holds no I/O concerns.
+// Service implements the directory use cases.
 type Service struct {
 	store Store
-	pub   Publisher
 }
 
-func NewService(store Store, pub Publisher) *Service {
-	return &Service{store: store, pub: pub}
+func NewService(store Store) *Service {
+	return &Service{store: store}
 }
 
-// Status is a placeholder use case proving the wiring end to end.
 func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	if s.store == nil {
 		return map[string]string{"db": "not configured"}, nil
@@ -36,3 +74,65 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	}
 	return map[string]string{"db": "up"}, nil
 }
+
+// CreatePerson registers a person in the tenant. Document uniqueness is
+// enforced per provider (monolith rule: UNIQUE(provider_id, document)).
+func (s *Service) CreatePerson(ctx context.Context, providerID, partnerID, kind, name, document, email string) (*Person, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	name = strings.TrimSpace(name)
+	document = strings.TrimSpace(document)
+	if providerID == "" || name == "" || document == "" {
+		return nil, ErrInvalidInput
+	}
+	if kind != "pf" && kind != "pj" {
+		return nil, ErrInvalidInput
+	}
+	p := &Person{
+		ID: platform.NewID(), ProviderID: providerID, PartnerID: partnerID,
+		Kind: kind, Name: name, Document: document, Email: strings.TrimSpace(email),
+		Status: "active", CreatedAt: nowRFC3339(),
+	}
+	if err := s.store.CreatePerson(ctx, p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (s *Service) GetPerson(ctx context.Context, providerID, id string) (*Person, error) {
+	return s.store.GetPerson(ctx, providerID, id)
+}
+
+func (s *Service) ListPersons(ctx context.Context, providerID, q string) ([]Person, error) {
+	return s.store.ListPersons(ctx, providerID, q)
+}
+
+// AddRelationship links two persons that must both exist inside the
+// same tenant (no cross-tenant or self links — monolith rule).
+func (s *Service) AddRelationship(ctx context.Context, providerID, personID, relatedID, kind string) (*Relationship, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	if providerID == "" || kind == "" || personID == relatedID {
+		return nil, ErrInvalidInput
+	}
+	for _, id := range []string{personID, relatedID} {
+		if _, err := s.store.GetPerson(ctx, providerID, id); err != nil {
+			return nil, ErrNotFound
+		}
+	}
+	r := &Relationship{
+		ID: platform.NewID(), PersonID: personID, RelatedID: relatedID,
+		Kind: kind, CreatedAt: nowRFC3339(),
+	}
+	if err := s.store.CreateRelationship(ctx, providerID, r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func (s *Service) ListRelationships(ctx context.Context, providerID, personID string) ([]Relationship, error) {
+	if providerID == "" || personID == "" {
+		return nil, ErrInvalidInput
+	}
+	return s.store.ListRelationships(ctx, providerID, personID)
+}
+
+func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }

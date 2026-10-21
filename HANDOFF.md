@@ -13,9 +13,14 @@ e `docs/ARCHITECTURE.md`.
   `docker-compose -f deploy/compose.yaml -f deploy/compose.sandbox.yaml up -d`.
   Login → JWT → rotas autenticadas → outbox → JetStream → trace
   distribuído no Jaeger, tudo validado. `e2e-smoke.sh` passa.
-- **Demais 14 serviços:** skeletons saudáveis (health + estrutura), sem
+- **Fase C (domínio core):** em andamento — `person-service` CONCLUÍDO
+  (persons PF/PJ tenant-scoped + relationships bidirecionais, outbox →
+  JetStream, rotas autenticadas via gateway, E2E validado). Próximos:
+  commercial, equipment, whitelabel, notification.
+- **Demais 13 serviços:** skeletons saudáveis (health + estrutura), sem
   domínio.
-- **Repo sem commits até o momento.**
+- **Commit inicial feito** (`f9680dd`); person-service ainda não
+  commitado.
 
 ## Ambiente validado (workaround de sandbox)
 
@@ -31,9 +36,9 @@ e `docs/ARCHITECTURE.md`.
 
 ## Próximo passo sugerido
 
-1. Commit inicial do repositório (ainda não existe nenhum).
-2. Fase C: primeiro serviço de domínio com dados reais —
-   `person-service` (persons/relationships) seguindo o padrão do slice:
-   migrations + domain + ports + adapters + outbox + testes.
+1. Commit do person-service (Fase C parcial).
+2. Fase C continua: `commercial-service` (representatives, proposals,
+   tariffs), `equipment-service`, `whitelabel-service`,
+   `notification-service` — seguindo o padrão do person-service.
 3. Dashboards Grafana para métricas dos serviços + painel de tracing.
 4. Fase F antecipada opcional: kind/k3s com as imagens `vyms/*`.

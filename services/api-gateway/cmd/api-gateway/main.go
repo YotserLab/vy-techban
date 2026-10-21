@@ -32,6 +32,7 @@ func run() error {
 		"authn":    platform.Env("AUTHN_URL", "http://localhost:8101"),
 		"authz":    platform.Env("AUTHZ_URL", "http://localhost:8102"),
 		"provider": platform.Env("PROVIDER_URL", "http://localhost:8110"),
+		"person":   platform.Env("PERSON_URL", "http://localhost:8111"),
 	}
 	jwtSecret := platform.Env("AUTHZ_JWT_SECRET", "")
 	if jwtSecret == "" {

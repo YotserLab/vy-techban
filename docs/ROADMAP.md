@@ -43,7 +43,9 @@ Fase B concluída.
 
 ## Fase C — Domínio core
 
-- [ ] `person-service` (persons, relationships).
+- [x] `person-service` (persons, relationships) — CRUD tenant-scoped,
+      `UNIQUE(provider_id, document)`, relacionamentos bidirecionais,
+      outbox → `person.*` no JetStream; E2E via gateway validado.
 - [ ] `commercial-service` (representatives, proposals, tariffs, offers,
       crm_leads).
 - [ ] `equipment-service` (assets, terminals).
