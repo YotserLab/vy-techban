@@ -22,15 +22,15 @@ e `docs/ARCHITECTURE.md`.
   (receivables→runs→crédito no wallet via REST, reconciliação,
   antecipação), audit (consumer de todos `*_EVENTS`, trilha imutável),
   benefits e products (com cross-check de person via REST).
-- **Fase E (canais/integração):** parcial — E2E financeiro completo
-  validado via gateway (fluxo person→wallet→charge→link público→vault→
-  settlement→audit). Falta: SPA, WebSocket, circuit breaker/retry nos
-  clientes internos.
-- **Fix recente:** `platform.RunMigrations` agora trata comentários SQL
-  antes de dividir statements (bug real: `;` em comentário quebrava o
-  `0002_wallet.sql`).
+- **Fase E (canais/integração):** CONCLUÍDA — `ResilientClient`
+  (breaker+retry+métricas) em todos os clientes internos; ledger
+  idempotente por `payment_id` (`0003_wallet.sql`); WebSocket
+  `/api/v1/realtime?token=` com fan-out NATS por tenant; SPA portada em
+  `web/` servida pelo gateway via `WEB_DIR` (mesma origem); dashboard
+  `vyms-overview` no Grafana. Backlog honesto: ~10 endpoints de canal
+  sem serviço (seções renderizam vazio) — ver ROADMAP.
 - **Commits:** `f9680dd` fundação+slice, `dc78ab4` person, `9220ac5`
-  commercial; fases C restante+D no commit seguinte.
+  commercial, `99d84d0` fase C restante+D.
 
 ## Ambiente validado (workaround de sandbox)
 
@@ -46,10 +46,11 @@ e `docs/ARCHITECTURE.md`.
 
 ## Próximo passo sugerido
 
-1. Circuit breaker + retry/backoff padronizados em
-   `pkg/platform/httpclient.go` — pré-requisito para os experimentos de
-   caos terem o que medir (timeouts, degradação, recuperação).
-2. Fase E restante: SPA portada + WebSocket no gateway.
-3. Dashboards Grafana para métricas dos serviços + painel de tracing.
-4. Fase F: kind/k3s com as imagens `vyms/*` + Chaos Mesh (pod-kill,
-   network delay, perda de mensagens NATS, partição Postgres).
+1. **Fase F — Chaos Engineering**: kind/k3s com as imagens `vyms/*` +
+   Chaos Mesh. Experimentos prontos para medir: pod-kill (readiness +
+   degradação no gateway), network delay (breaker abre →
+   `vyms_upstream_circuit_open` no dashboard), perda de mensagens NATS
+   (outbox relay reenvia), partição Postgres (readyz flipa).
+2. Backlog de canais: endpoints sem serviço (portal/portfolio,
+   backoffice/metrics, support/tickets etc.) — decidir se vira serviço
+   novo ou fica fora do case.

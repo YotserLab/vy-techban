@@ -1,0 +1,74 @@
+{
+  "uid": "vyms-overview",
+  "title": "VY TechBan MS — Overview",
+  "tags": ["vyms", "platform"],
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Serviços UP (Prometheus)",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "sum(up{job=\"vy-techban-ms\"})", "refId": "A"}],
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"steps": [{"color": "red", "value": 0}, {"color": "yellow", "value": 15}, {"color": "green", "value": 19}]}}}
+    },
+    {
+      "id": 2,
+      "title": "Circuit breakers ABERTOS",
+      "type": "stat",
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "sum(vyms_upstream_circuit_open)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"steps": [{"color": "green", "value": 0}, {"color": "red", "value": 1}]}}}
+    },
+    {
+      "id": 3,
+      "title": "Chamadas internas rejeitadas (circuit open)",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "sum(increase(vyms_upstream_calls_total{outcome=\"circuit_rejected\"}[5m]))", "refId": "A"}],
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"steps": [{"color": "green", "value": 0}, {"color": "orange", "value": 1}, {"color": "red", "value": 10}]}}}
+    },
+    {
+      "id": 4,
+      "title": "Chamadas serviço→serviço por upstream/outcome",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 6, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "sum by (upstream, outcome) (rate(vyms_upstream_calls_total[5m]))", "legendFormat": "{{upstream}} {{outcome}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}}
+    },
+    {
+      "id": 5,
+      "title": "Circuit por upstream (0=fechado, 1=aberto)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 6, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "vyms_upstream_circuit_open", "legendFormat": "{{upstream}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "none", "max": 1, "min": 0}}
+    },
+    {
+      "id": 6,
+      "title": "Go goroutines por instância",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 14, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "go_goroutines{job=\"vy-techban-ms\"}", "legendFormat": "{{instance}}", "refId": "A"}]
+    },
+    {
+      "id": 7,
+      "title": "Memória (bytes) por instância",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 14, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "Prometheus"},
+      "targets": [{"expr": "go_memstats_alloc_bytes{job=\"vy-techban-ms\"}", "legendFormat": "{{instance}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "bytes"}}
+    }
+  ],
+  "schemaVersion": 39,
+  "version": 1
+}

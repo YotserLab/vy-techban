@@ -14,18 +14,18 @@ import (
 // ProviderDirectory resolves provider slugs via provider-service.
 type ProviderDirectory struct {
 	baseURL string
-	client  *http.Client
+	client  *platform.ResilientClient
 }
 
 func NewProviderDirectory(baseURL string) *ProviderDirectory {
-	return &ProviderDirectory{baseURL: baseURL, client: platform.HTTPClient()}
+	return &ProviderDirectory{baseURL: baseURL, client: platform.NewResilientClient("provider")}
 }
 
 func (d *ProviderDirectory) ResolveSlug(ctx context.Context, slug string) (string, error) {
 	var out struct {
 		ID string `json:"id"`
 	}
-	err := platform.DoJSON(ctx, d.client, http.MethodGet,
+	err := d.client.DoJSON(ctx, http.MethodGet,
 		fmt.Sprintf("%s/internal/v1/providers/by-slug/%s", d.baseURL, slug), nil, &out)
 	if err != nil {
 		return "", err
@@ -36,18 +36,18 @@ func (d *ProviderDirectory) ResolveSlug(ctx context.Context, slug string) (strin
 // TokenMinter mints access tokens via authz-service.
 type TokenMinter struct {
 	baseURL string
-	client  *http.Client
+	client  *platform.ResilientClient
 }
 
 func NewTokenMinter(baseURL string) *TokenMinter {
-	return &TokenMinter{baseURL: baseURL, client: platform.HTTPClient()}
+	return &TokenMinter{baseURL: baseURL, client: platform.NewResilientClient("authz")}
 }
 
 func (m *TokenMinter) Mint(ctx context.Context, req domain.MintRequest) (string, error) {
 	var out struct {
 		Token string `json:"token"`
 	}
-	err := platform.DoJSON(ctx, m.client, http.MethodPost,
+	err := m.client.DoJSON(ctx, http.MethodPost,
 		m.baseURL+"/internal/v1/tokens", map[string]string{
 			"userId":     req.UserID,
 			"providerId": req.ProviderID,

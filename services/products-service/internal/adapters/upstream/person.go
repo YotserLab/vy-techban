@@ -14,16 +14,16 @@ import (
 // internal lookup.
 type PersonClient struct {
 	base   string
-	client *http.Client
+	client *platform.ResilientClient
 }
 
 func NewPersonClient(baseURL string) *PersonClient {
-	return &PersonClient{base: baseURL, client: platform.HTTPClient()}
+	return &PersonClient{base: baseURL, client: platform.NewResilientClient("person")}
 }
 
 func (c *PersonClient) PersonExists(ctx context.Context, providerID, personID string) (bool, error) {
 	var res map[string]any
-	err := platform.DoJSON(ctx, c.client, http.MethodGet,
+	err := c.client.DoJSON(ctx, http.MethodGet,
 		c.base+"/internal/v1/persons/"+personID+"?providerId="+providerID, nil, &res)
 	if err != nil {
 		var ue *platform.UpstreamError

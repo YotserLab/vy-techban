@@ -96,11 +96,21 @@ mesma transação; relay publica no JetStream.
 - [x] Bug real corrigido: `platform.RunMigrations` quebrava statements
       em `;` dentro de comentários SQL (falhou no `0002_wallet.sql`) —
       parser agora trata comentários antes de dividir.
-- [ ] Portar SPA do monólito (ou separar em 3 apps: backoffice, portal,
-      superapp — decisão aberta).
-- [ ] WebSocket no gateway para notificações em tempo real.
-- [ ] Circuit breaker/retry padronizado nos clientes de serviço irmão
-      (pré-requisito para os experimentos de caos da Fase F).
+- [x] SPA portada do monólito em `web/` — gateway serve o build via
+      `WEB_DIR` (mesma origem, sem CORS). Endpoints de canal ainda sem
+      serviço renderizam vazio (backlog: backoffice/metrics, catalog,
+      campaigns, crm/regional, portal/portfolio, support/tickets,
+      platform/modules, notifications/dispatch, marketplace/consents,
+      links).
+- [x] WebSocket no gateway: `GET /api/v1/realtime?token=` — fan-out de
+      eventos NATS por tenant, validado com `wallet.account.created`.
+- [x] Circuit breaker/retry padronizados: `platform.ResilientClient`
+      (backoff exponencial+jitter, breaker por upstream, métricas
+      `vyms_upstream_*`) em todos os clientes de serviço irmão;
+      idempotência real no ledger (`payment_id` único) para retentar
+      o crédito do settlement com segurança.
+- [x] Dashboard Grafana `vyms-overview` provisionado (breakers,
+      chamadas internas, Go runtime).
 
 ## Fase F — Kubernetes + Chaos Engineering
 

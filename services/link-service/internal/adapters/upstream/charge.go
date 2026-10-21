@@ -11,15 +11,15 @@ import (
 )
 
 // ChargeClient implements domain.PaymentCreator against charge-service's
-// internal endpoint. platform.DoJSON provides timeout, OTel propagation
-// and upstream error typing.
+// internal endpoint. Retries are safe: charge deduplicates on the
+// idempotency key this service supplies.
 type ChargeClient struct {
 	base   string
-	client *http.Client
+	client *platform.ResilientClient
 }
 
 func NewChargeClient(baseURL string) *ChargeClient {
-	return &ChargeClient{base: baseURL, client: platform.HTTPClient()}
+	return &ChargeClient{base: baseURL, client: platform.NewResilientClient("charge")}
 }
 
 func (c *ChargeClient) CreatePayment(ctx context.Context, req domain.PaymentRequest) (domain.PaymentResult, error) {
@@ -30,7 +30,7 @@ func (c *ChargeClient) CreatePayment(ctx context.Context, req domain.PaymentRequ
 		} `json:"payment"`
 		Replayed bool `json:"replayed"`
 	}
-	err := platform.DoJSON(ctx, c.client, http.MethodPost,
+	err := c.client.DoJSONIdempotent(ctx, http.MethodPost,
 		c.base+"/internal/v1/payments", req, &res)
 	return domain.PaymentResult{
 		ID: res.Payment.ID, Status: res.Payment.Status, Replayed: res.Replayed,

@@ -78,6 +78,7 @@ services:
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
     ports: ["3000:3000"]
 
   # ---------- borda ----------
@@ -95,6 +96,7 @@ services:
       EQUIPMENT_URL: http://equipment-service:8113
       WHITELABEL_URL: http://whitelabel-service:8142
       NOTIFICATION_URL: http://notification-service:8133
+      WEB_DIR: /web
       WALLET_URL: http://wallet-service:8120
       CHARGE_URL: http://charge-service:8121
       DEBIT_URL: http://debit-service:8122
@@ -104,6 +106,8 @@ services:
       BENEFITS_URL: http://benefits-service:8130
       PRODUCTS_URL: http://products-service:8131
       AUDIT_URL: http://audit-service:8141
+    volumes:
+      - ../web/dist:/web:ro
     ports: ["8080:8080"]
 
   authn-service:

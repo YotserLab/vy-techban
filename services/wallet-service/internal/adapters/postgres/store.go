@@ -93,8 +93,16 @@ func (s *Store) Balance(ctx context.Context, accountID string) (int64, error) {
 }
 
 // PostEntry appends an immutable posting. Ownership and sufficient
-// balance are verified inside the same transaction.
+// balance are verified inside the same transaction. A posting that
+// names a payment_id is idempotent: a replay returns the existing
+// entry instead of double-posting (see 0003_wallet.sql).
 func (s *Store) PostEntry(ctx context.Context, providerID string, e *domain.LedgerEntry) error {
+	if e.PaymentID != "" {
+		replayed, err := s.entryByPayment(ctx, providerID, e.PaymentID, e)
+		if err != nil || replayed {
+			return err
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -137,6 +145,25 @@ func (s *Store) PostEntry(ctx context.Context, providerID string, e *domain.Ledg
 		return err
 	}
 	return tx.Commit()
+}
+
+// entryByPayment loads an existing posting anchored on payment_id into
+// e, returning replayed=true when the payment was already posted.
+func (s *Store) entryByPayment(ctx context.Context, providerID, paymentID string, e *domain.LedgerEntry) (bool, error) {
+	var ref, pid sql.NullString
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, account_id, direction, amount_cents, reference, payment_id, created_at
+		 FROM ledger_entries WHERE provider_id = $1 AND payment_id = $2`,
+		providerID, paymentID).
+		Scan(&e.ID, &e.AccountID, &e.Direction, &e.AmountCents, &ref, &pid, &e.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	e.Reference, e.PaymentID = ref.String, pid.String
+	return true, nil
 }
 
 func (s *Store) ListEntries(ctx context.Context, providerID, accountID string) ([]domain.LedgerEntry, error) {

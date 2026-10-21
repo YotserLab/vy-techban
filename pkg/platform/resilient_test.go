@@ -1,0 +1,139 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestBreakerOpensAndRecovers(t *testing.T) {
+	b := NewBreaker(3, 50*time.Millisecond)
+	if !b.Allow() {
+		t.Fatal("closed breaker should allow")
+	}
+	for i := 0; i < 3; i++ {
+		b.Failure()
+	}
+	if b.State() != "open" {
+		t.Fatalf("state = %s, want open", b.State())
+	}
+	if b.Allow() {
+		t.Fatal("open breaker should reject")
+	}
+	time.Sleep(60 * time.Millisecond)
+	if !b.Allow() {
+		t.Fatal("cooled-down breaker should allow a probe")
+	}
+	if b.Allow() {
+		t.Fatal("only one half-open probe at a time")
+	}
+	b.Success()
+	if b.State() != "closed" {
+		t.Fatalf("state = %s, want closed", b.State())
+	}
+}
+
+func TestBreakerFailedProbeReopens(t *testing.T) {
+	b := NewBreaker(1, 20*time.Millisecond)
+	b.Failure()
+	time.Sleep(30 * time.Millisecond)
+	if !b.Allow() {
+		t.Fatal("probe should be allowed after cooldown")
+	}
+	b.Failure()
+	if b.State() != "open" {
+		t.Fatalf("failed probe should re-open, state = %s", b.State())
+	}
+	if b.Allow() {
+		t.Fatal("re-opened breaker rejects during cooldown")
+	}
+}
+
+func TestResilientClientRetriesTransientFailures(t *testing.T) {
+	var calls int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt64(&calls, 1) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer srv.Close()
+
+	rc := NewResilientClient("test")
+	var out struct{ Ok bool }
+	if err := rc.DoJSON(context.Background(), http.MethodGet, srv.URL, nil, &out); err != nil {
+		t.Fatalf("DoJSON: %v", err)
+	}
+	if !out.Ok || calls != 3 {
+		t.Fatalf("calls = %d out = %+v, want 3 attempts then success", calls, out)
+	}
+}
+
+func TestResilientClientDoesNotRetry4xx(t *testing.T) {
+	var calls int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&calls, 1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	rc := NewResilientClient("test")
+	err := rc.DoJSON(context.Background(), http.MethodGet, srv.URL, nil, nil)
+	var ue *UpstreamError
+	if !errors.As(err, &ue) || ue.Status != http.StatusNotFound {
+		t.Fatalf("err = %v, want UpstreamError 404", err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1 (4xx not retried)", calls)
+	}
+}
+
+func TestResilientClientPostDoesNotRetryByDefault(t *testing.T) {
+	var calls int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&calls, 1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	rc := NewResilientClient("test")
+	rc.backoff = time.Millisecond
+	_ = rc.DoJSON(context.Background(), http.MethodPost, srv.URL, map[string]int{"a": 1}, nil)
+	if calls != 1 {
+		t.Fatalf("POST calls = %d, want 1 (not assumed idempotent)", calls)
+	}
+	_ = rc.DoJSONIdempotent(context.Background(), http.MethodPost, srv.URL, map[string]int{"a": 1}, nil)
+	if calls < 2 {
+		t.Fatalf("idempotent POST calls = %d, want retries", calls)
+	}
+}
+
+func TestResilientClientOpenCircuitShortCircuits(t *testing.T) {
+	var calls int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&calls, 1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	rc := NewResilientClient("test")
+	rc.backoff = time.Millisecond
+	for i := 0; i < 5; i++ { // breaker threshold
+		_ = rc.DoJSON(context.Background(), http.MethodGet, srv.URL, nil, nil)
+	}
+	before := atomic.LoadInt64(&calls)
+	err := rc.DoJSON(context.Background(), http.MethodGet, srv.URL, nil, nil)
+	if !errors.Is(err, ErrOpenCircuit) {
+		t.Fatalf("err = %v, want ErrOpenCircuit", err)
+	}
+	if atomic.LoadInt64(&calls) != before {
+		t.Fatal("open circuit must not reach the upstream")
+	}
+}

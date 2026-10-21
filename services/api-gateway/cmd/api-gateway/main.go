@@ -11,6 +11,7 @@ import (
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
 	"github.com/yotserlab/vy-techban-ms/pkg/version"
 	"github.com/yotserlab/vy-techban-ms/services/api-gateway/internal/adapters/httpapi"
+	"github.com/yotserlab/vy-techban-ms/services/api-gateway/internal/adapters/realtime"
 )
 
 func main() {
@@ -60,13 +61,70 @@ func run() error {
 
 	router := httpapi.NewRouter(upstreams, jwtSecret, log)
 
+	// Realtime fan-out: optional — the gateway still serves HTTP when
+	// NATS is unreachable (readiness reports it via its own checks).
+	var hub *realtime.Hub
+	if natsURL := platform.Env("NATS_URL", ""); natsURL != "" {
+		if nc, _, err := platform.ConnectNATS(ctx, natsURL, "api-gateway"); err != nil {
+			log.Warn("nats unavailable, realtime disabled", "err", err)
+		} else {
+			hub = realtime.NewHub(log)
+			if err := hub.Start(ctx, nc); err != nil {
+				log.Warn("realtime subscription failed", "err", err)
+				hub = nil
+			}
+		}
+	}
+
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/realtime", func(w http.ResponseWriter, r *http.Request) {
+		// Browsers cannot set Authorization on the WS upgrade, so the
+		// token travels as a query parameter on this endpoint only.
+		if hub == nil {
+			platform.RespondError(w, http.StatusServiceUnavailable, "realtime unavailable")
+			return
+		}
+		claims, err := platform.ParseToken(jwtSecret, r.URL.Query().Get("token"))
+		if err != nil {
+			platform.RespondError(w, http.StatusUnauthorized, "missing or invalid token")
+			return
+		}
+		hub.ServeWS(w, r, claims.ProviderID)
+	})
 	mux.HandleFunc("GET /healthz", health.Liveness)
 	mux.HandleFunc("GET /readyz", health.Readiness)
 	mux.Handle("GET /metrics", platform.Metrics())
-	mux.Handle("/", router)
+	mux.Handle("/api/", router)
+
+	// Optional same-origin SPA: WEB_DIR points at a built frontend
+	// (web/dist). Unknown non-/api paths fall back to index.html so
+	// client-side routing works; when unset the gateway is API-only.
+	if webDir := platform.Env("WEB_DIR", ""); webDir != "" {
+		mux.Handle("/internal/", http.NotFoundHandler())
+		mux.Handle("/", spaHandler(webDir))
+		log.Info("serving SPA", "dir", webDir)
+	} else {
+		mux.Handle("/", router)
+	}
 
 	addr := ":" + platform.Env("PORT", "8080")
 	log.Info("starting", "version", version.Version, "upstreams", len(upstreams))
 	return platform.RunHTTP(ctx, addr, mux, log)
+}
+
+// spaHandler serves a built frontend: real files when they exist,
+// index.html otherwise (client-side routing).
+func spaHandler(dir string) http.Handler {
+	fs := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		if path == "/" {
+			fs.ServeHTTP(w, r)
+			return
+		}
+		if _, err := os.Stat(dir + path); err != nil {
+			r.URL.Path = "/"
+		}
+		fs.ServeHTTP(w, r)
+	})
 }

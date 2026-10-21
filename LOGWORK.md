@@ -177,3 +177,40 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
 - Contratos confirmam decodificação estrita (unknown field→invalid body).
 - `make lint` + `make test` verdes; disco cheio resolvido com
   `go clean -cache -modcache` (~1.1G) para rebuild das imagens.
+
+## Fase E — resiliência, realtime e SPA
+
+- `pkg/platform/resilient.go`: `ResilientClient` (timeout 5s, retry
+  exponencial+jitter em erros transientes/5xx/429, circuit breaker por
+  upstream: 5 falhas→open, cooldown 10s, 1 probe half-open) + métricas
+  `vyms_upstream_calls_total{upstream,outcome}` e
+  `vyms_upstream_circuit_open{upstream}`. GET/HEAD retentam por
+  padrão; outros métodos exigem `DoJSONIdempotent` (contrato idempotente
+  explícito) — POST nunca retenta cegamente.
+- Idempotência real no ledger: `0003_wallet.sql` cria
+  `ledger_entries_payment_uniq` (UNIQUE parcial em
+  provider_id+payment_id); `PostEntry` retorna a entry existente em
+  replay — settlement credita via `DoJSONIdempotent` sem risco de
+  double-credit. E2E: mesmo paymentId → saldo 3000, não 6000.
+- Call sites migrados: settlement→wallet (idempotent), settlement→charge,
+  link→charge (idempotencyKey), authn→provider, authn→authz,
+  benefits/products→person.
+- Realtime: `GET /api/v1/realtime` no gateway — WebSocket com JWT via
+  `?token=` (browser não seta Authorization no upgrade), eventos NATS
+  core `>` fan-out por tenant (providerId do payload), ping 30s, drop
+  em cliente lento. Validado: `wallet.account.created` entregue no WS.
+- Grafana: dashboard `vyms-overview` provisionado
+  (`deploy/grafana/dashboards` + provisioning/dashboards.yaml) — serviços
+  up, breakers abertos, chamadas rejeitadas, rate por upstream, goroutines,
+  memória. Importado também via API na instância rodando (container não
+  recriável no sandbox).
+- SPA portada: `web/` copiada do monólito (29 arquivos, contrato de login
+  já compatível — campo `provider`). Gateway serve o build via `WEB_DIR`
+  (mesma origem → sem CORS, WS no mesmo processo), com fallback de
+  index.html para rotas client-side e `/internal/` bloqueado.
+  Endpoints ainda sem serviço (backoffice/metrics, catalog, campaigns,
+  crm/regional, portal/portfolio, support/tickets, platform/modules,
+  notifications/dispatch, marketplace/consents, links) → seções
+  renderizam estado vazio; backlog registrado.
+- Testes: 6 novos testes de breaker/retry (`resilient_test.go`), vitest
+  verde, `make lint` + `make test` verdes.

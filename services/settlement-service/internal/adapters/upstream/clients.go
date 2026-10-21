@@ -11,19 +11,20 @@ import (
 )
 
 // WalletClient implements domain.WalletCreditor via wallet-service's
-// internal entry endpoint (which enforces tenant ownership).
+// internal entry endpoint (which enforces tenant ownership). Retries
+// are safe: the ledger deduplicates postings by payment_id.
 type WalletClient struct {
 	base   string
-	client *http.Client
+	client *platform.ResilientClient
 }
 
 func NewWalletClient(baseURL string) *WalletClient {
-	return &WalletClient{base: baseURL, client: platform.HTTPClient()}
+	return &WalletClient{base: baseURL, client: platform.NewResilientClient("wallet")}
 }
 
 func (c *WalletClient) PostEntry(ctx context.Context, providerID, accountID, direction string,
 	amountCents int64, reference, paymentID string) error {
-	return platform.DoJSON(ctx, c.client, http.MethodPost,
+	return c.client.DoJSONIdempotent(ctx, http.MethodPost,
 		c.base+"/internal/v1/entries", map[string]any{
 			"providerId": providerID, "accountId": accountID, "direction": direction,
 			"amountCents": amountCents, "reference": reference, "paymentId": paymentID,
@@ -34,18 +35,18 @@ func (c *WalletClient) PostEntry(ctx context.Context, providerID, accountID, dir
 // internal payments list.
 type ChargeClient struct {
 	base   string
-	client *http.Client
+	client *platform.ResilientClient
 }
 
 func NewChargeClient(baseURL string) *ChargeClient {
-	return &ChargeClient{base: baseURL, client: platform.HTTPClient()}
+	return &ChargeClient{base: baseURL, client: platform.NewResilientClient("charge")}
 }
 
 func (c *ChargeClient) ListPayments(ctx context.Context, providerID, status string) ([]domain.ChargePayment, error) {
 	var res struct {
 		Payments []domain.ChargePayment `json:"payments"`
 	}
-	err := platform.DoJSON(ctx, c.client, http.MethodGet,
+	err := c.client.DoJSON(ctx, http.MethodGet,
 		c.base+"/internal/v1/payments?providerId="+providerID+"&status="+status, nil, &res)
 	return res.Payments, err
 }
