@@ -46,8 +46,10 @@ Fase B concluída.
 - [x] `person-service` (persons, relationships) — CRUD tenant-scoped,
       `UNIQUE(provider_id, document)`, relacionamentos bidirecionais,
       outbox → `person.*` no JetStream; E2E via gateway validado.
-- [ ] `commercial-service` (representatives, proposals, tariffs, offers,
-      crm_leads).
+- [x] `commercial-service` (representatives, proposals c/ workflow de
+      decisão atômico, tariffs versionados multinível, crm_leads c/
+      funil de stages) — offers/marketplace ficou em benefits/products
+      (escopo `catalog:*`); outbox → `commercial.*`; E2E via gateway.
 - [ ] `equipment-service` (assets, terminals).
 - [ ] `whitelabel-service` (settings versionadas, provider_refs,
       maintenance_windows).

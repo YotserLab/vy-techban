@@ -79,8 +79,8 @@ func TestCreatePersonValidation(t *testing.T) {
 	ctx := context.Background()
 
 	for _, tc := range []struct {
-		name                       string
-		kind, pname, doc           string
+		name             string
+		kind, pname, doc string
 	}{
 		{"empty kind", "", "Ada", "1"},
 		{"bad kind", "xx", "Ada", "1"},

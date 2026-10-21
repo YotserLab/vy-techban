@@ -91,6 +91,7 @@ services:
       AUTHZ_URL: http://authz-service:8102
       PROVIDER_URL: http://provider-service:8110
       PERSON_URL: http://person-service:8111
+      COMMERCIAL_URL: http://commercial-service:8112
     ports: ["8080:8080"]
 
   authn-service:

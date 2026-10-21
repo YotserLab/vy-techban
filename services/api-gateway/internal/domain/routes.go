@@ -24,6 +24,10 @@ func Routes() []Route {
 		{Prefix: "/api/v1/providers", Upstream: "provider"},
 		{Prefix: "/api/v1/partners", Upstream: "provider"},
 		{Prefix: "/api/v1/persons", Upstream: "person"},
+		{Prefix: "/api/v1/representatives", Upstream: "commercial"},
+		{Prefix: "/api/v1/proposals", Upstream: "commercial"},
+		{Prefix: "/api/v1/tariffs", Upstream: "commercial"},
+		{Prefix: "/api/v1/crm", Upstream: "commercial"},
 	}
 }
 

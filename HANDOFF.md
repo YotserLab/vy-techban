@@ -13,14 +13,15 @@ e `docs/ARCHITECTURE.md`.
   `docker-compose -f deploy/compose.yaml -f deploy/compose.sandbox.yaml up -d`.
   Login → JWT → rotas autenticadas → outbox → JetStream → trace
   distribuído no Jaeger, tudo validado. `e2e-smoke.sh` passa.
-- **Fase C (domínio core):** em andamento — `person-service` CONCLUÍDO
-  (persons PF/PJ tenant-scoped + relationships bidirecionais, outbox →
-  JetStream, rotas autenticadas via gateway, E2E validado). Próximos:
-  commercial, equipment, whitelabel, notification.
-- **Demais 13 serviços:** skeletons saudáveis (health + estrutura), sem
+- **Fase C (domínio core):** em andamento — `person-service` e
+  `commercial-service` CONCLUÍDOS (ambos com outbox → JetStream, rotas
+  autenticadas via gateway, E2E validado). Offers/marketplace realocados
+  para benefits/products (escopo `catalog:*`). Próximos: equipment,
+  whitelabel, notification.
+- **Demais 12 serviços:** skeletons saudáveis (health + estrutura), sem
   domínio.
-- **Commit inicial feito** (`f9680dd`); person-service ainda não
-  commitado.
+- **Commits:** `f9680dd` fundação+slice, `dc78ab4` person-service;
+  commercial-service ainda não commitado.
 
 ## Ambiente validado (workaround de sandbox)
 

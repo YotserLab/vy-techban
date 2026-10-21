@@ -94,3 +94,24 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
 - Testes de domínio com fakeStore: validações, conflito tenant+documento,
   guarda de relacionamento (self/kind/missing/cross-tenant), leitura
   bidirecional. `make lint` e `make test` verdes.
+
+## commercial-service (Fase C)
+
+- Regras portadas: representatives `UNIQUE(provider_id,code)`;
+  proposals nascem `submitted` e decisão (approved/rejected/cancelled)
+  validada contra mapa de transições — implementada como UPDATE
+  condicional atômico (`status = ANY(allowedFrom)`), regra no domínio
+  e atomicidade no adapter; tariffs versionados multinível
+  `UNIQUE(provider_id,name,level,version)`, version<=0 → 1, bps 0-10000;
+  crm_leads com stages fixos (prospect→won/lost, sem ordem rígida).
+- Decisão de fronteira: offers/marketplace (escopo `catalog:*`) ficou
+  fora — pertence a benefits/products, não a commercial.
+- Rotas: `/api/v1/representatives|proposals|tariffs|crm/leads` com
+  `commercial:read|write|approve`; gateway upstream `commercial`.
+- Mesma armadilha de migration: `0002_commercial.sql` (0001 do skeleton
+  já estava aplicada no banco `commercial`).
+- E2E via gateway-v3: rep dup→409, proposal approve→200 + segunda
+  decisão→409, tariff dup→409 + bps>100%→400, lead→won + stage ruim→400,
+  sem token→401; 6 eventos `commercial.*` publicados no JetStream.
+- Testes: fluxo de decisão, guards de transição/tenant, validações de
+  tariff e funil de leads com fakeStore.
