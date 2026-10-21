@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  - job_name: vy-techban-ms
+    static_configs:
+      - targets:
+          - api-gateway:8080
+          - authn-service:8101
+          - authz-service:8102
+          - provider-service:8110
+          - person-service:8111
+          - commercial-service:8112
+          - equipment-service:8113
+          - wallet-service:8120
+          - charge-service:8121
+          - debit-service:8122
+          - vault-service:8123
+          - benefits-service:8130
+          - products-service:8131
+          - link-service:8132
+          - notification-service:8133
+          - settlement-service:8140
+          - audit-service:8141
+          - whitelabel-service:8142

@@ -1,0 +1,10 @@
+bin/
+dist/
+*.db
+*.sqlite
+.env
+.env.local
+node_modules/
+*.log
+.DS_Store
+coverage.out

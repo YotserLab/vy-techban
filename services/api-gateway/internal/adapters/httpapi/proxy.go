@@ -1,0 +1,171 @@
+// Package httpapi is the edge adapter: authentication, routing policy
+// enforcement, and reverse proxying to upstream services.
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/yotserlab/vy-techban-ms/pkg/platform"
+	"github.com/yotserlab/vy-techban-ms/services/api-gateway/internal/domain"
+)
+
+// Router proxies requests to upstream services according to domain.Routes.
+type Router struct {
+	upstreams map[string]*upstream
+	jwtSecret string
+	log       *slog.Logger
+	client    *http.Client
+}
+
+type upstream struct {
+	url   string
+	proxy *httputil.ReverseProxy
+}
+
+// NewRouter builds the edge handler. upstreamURLs maps upstream keys
+// (authn, authz, provider...) to base URLs.
+func NewRouter(upstreamURLs map[string]string, jwtSecret string, log *slog.Logger) *Router {
+	r := &Router{
+		upstreams: map[string]*upstream{},
+		jwtSecret: jwtSecret,
+		log:       log,
+		client:    platform.HTTPClient(),
+	}
+	for key, raw := range upstreamURLs {
+		target, err := url.Parse(raw)
+		if err != nil || target.Host == "" {
+			continue
+		}
+		p := httputil.NewSingleHostReverseProxy(target)
+		p.Transport = platform.HTTPClient().Transport
+		p.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+			platform.RespondError(w, http.StatusBadGateway, "upstream unavailable")
+		}
+		r.upstreams[key] = &upstream{url: raw, proxy: p}
+	}
+	return r
+}
+
+// UpstreamKeys returns the configured upstream names for status fan-out.
+func (rt *Router) UpstreamKeys() []string {
+	keys := make([]string, 0, len(rt.upstreams))
+	for k := range rt.upstreams {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// ServeHTTP applies edge policy then proxies to the resolved upstream.
+func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+
+	// Internal routes are never reachable through the gateway.
+	if strings.HasPrefix(path, "/internal/") {
+		platform.RespondError(w, http.StatusNotFound, "not found")
+		return
+	}
+
+	if path == "/api/v1/platform/status" {
+		rt.handlePlatformStatus(w, r)
+		return
+	}
+
+	route, ok := domain.RouteFor(path)
+	if !ok {
+		platform.RespondError(w, http.StatusNotFound, "route not found")
+		return
+	}
+	up, ok := rt.upstreams[route.Upstream]
+	if !ok {
+		platform.RespondError(w, http.StatusBadGateway, "upstream not configured")
+		return
+	}
+
+	if !domain.PublicAllowed(r.Method, path) {
+		if _, err := platform.ParseToken(rt.jwtSecret, bearer(r)); err != nil {
+			platform.RespondError(w, http.StatusUnauthorized, "missing or invalid token")
+			return
+		}
+	}
+
+	r.Header.Set("X-Request-Id", requestID(r))
+	up.proxy.ServeHTTP(w, r)
+}
+
+// handlePlatformStatus fans out /readyz probes to every upstream and
+// returns the aggregate view (public endpoint).
+func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
+	type result struct {
+		name   string
+		status string
+	}
+	ch := make(chan result, len(rt.upstreams))
+	var wg sync.WaitGroup
+	for key, up := range rt.upstreams {
+		wg.Add(1)
+		go func(k, u string) {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, u+"/readyz", nil)
+			if err != nil {
+				ch <- result{k, "error"}
+				return
+			}
+			resp, err := rt.client.Do(req)
+			if err != nil {
+				ch <- result{k, "down"}
+				return
+			}
+			defer resp.Body.Close()
+			var body struct {
+				Status string `json:"status"`
+			}
+			_ = json.NewDecoder(resp.Body).Decode(&body)
+			st := body.Status
+			if st == "" {
+				st = "unknown"
+			}
+			ch <- result{k, st}
+		}(key, up.url)
+	}
+	wg.Wait()
+	close(ch)
+	services := map[string]string{}
+	overall := "ok"
+	for res := range ch {
+		services[res.name] = res.status
+		if res.status != "ready" && res.status != "up" && res.status != "ok" {
+			overall = "degraded"
+		}
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{
+		"service":  "api-gateway",
+		"status":   overall,
+		"services": services,
+		"time":     time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	}
+	return ""
+}
+
+func requestID(r *http.Request) string {
+	if id := r.Header.Get("X-Request-Id"); id != "" {
+		return id
+	}
+	return platform.NewID()
+}

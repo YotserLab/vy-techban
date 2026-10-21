@@ -1,0 +1,88 @@
+# compose.sandbox.yaml — override para daemons Docker restritos
+# (sem permissão de aplicar o set padrão de capabilities; ex.: sandboxes
+# e ambientes nested). Uso:
+#
+#   docker-compose -f deploy/compose.yaml -f deploy/compose.sandbox.yaml up -d
+#
+# Efeitos:
+#   - cap_drop ALL em todos os containers (obrigatório para iniciar aqui);
+#   - postgres recebe as caps mínimas do entrypoint oficial (su postgres);
+#   - serviços apontam para imagens scratch locais vyms/<svc>:0.1.0
+#     (build nativo + `docker build` sem RUN — o buildkit não roda RUN
+#     neste daemon). Gerar com scripts/build-images.sh;
+#   - gateway e borda remapeados: 8080/8101/8102/8110 do host já estão
+#     ocupados (monólito em :8080, containers manuais nos demais).
+services:
+  postgres:
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER]
+  nats:
+    cap_drop: [ALL]
+  otel-collector:
+    cap_drop: [ALL]
+  jaeger:
+    cap_drop: [ALL]
+  prometheus:
+    cap_drop: [ALL]
+  grafana:
+    cap_drop: [ALL]
+
+  api-gateway:
+    image: vyms/api-gateway:0.1.0
+    cap_drop: [ALL]
+    ports: !override ["18080:8080"]
+  authn-service:
+    image: vyms/authn-service:0.1.0
+    cap_drop: [ALL]
+    ports: !override ["18101:8101"]
+  authz-service:
+    image: vyms/authz-service:0.1.0
+    cap_drop: [ALL]
+    ports: !override ["18102:8102"]
+  provider-service:
+    image: vyms/provider-service:0.1.0
+    cap_drop: [ALL]
+    ports: !override ["18110:8110"]
+
+  person-service:
+    image: vyms/person-service:0.1.0
+    cap_drop: [ALL]
+  commercial-service:
+    image: vyms/commercial-service:0.1.0
+    cap_drop: [ALL]
+  equipment-service:
+    image: vyms/equipment-service:0.1.0
+    cap_drop: [ALL]
+  wallet-service:
+    image: vyms/wallet-service:0.1.0
+    cap_drop: [ALL]
+  charge-service:
+    image: vyms/charge-service:0.1.0
+    cap_drop: [ALL]
+  debit-service:
+    image: vyms/debit-service:0.1.0
+    cap_drop: [ALL]
+  vault-service:
+    image: vyms/vault-service:0.1.0
+    cap_drop: [ALL]
+  benefits-service:
+    image: vyms/benefits-service:0.1.0
+    cap_drop: [ALL]
+  products-service:
+    image: vyms/products-service:0.1.0
+    cap_drop: [ALL]
+  link-service:
+    image: vyms/link-service:0.1.0
+    cap_drop: [ALL]
+  notification-service:
+    image: vyms/notification-service:0.1.0
+    cap_drop: [ALL]
+  settlement-service:
+    image: vyms/settlement-service:0.1.0
+    cap_drop: [ALL]
+  audit-service:
+    image: vyms/audit-service:0.1.0
+    cap_drop: [ALL]
+  whitelabel-service:
+    image: vyms/whitelabel-service:0.1.0
+    cap_drop: [ALL]

@@ -1,0 +1,68 @@
+# LOGWORK — VY TechBan MS
+
+Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
+
+## 2026-10-20 — Fundação (Fase A)
+
+- Repositório criado do zero, separado do monólito `../vy-techban`
+  (ADR-001). Módulo `github.com/yotserlab/vy-techban-ms`, versão `0.1.0`.
+- `docs/ARCHITECTURE.md`: 4 camadas da arquitetura de referência mapeadas
+  para 18 serviços (1 por caixa); comunicação REST externa/interna +
+  NATS JetStream; um banco Postgres por serviço.
+- ADRs 001–006 aprovadas/registradas: repo separado, Compose→k8s,
+  JetStream, granularidade fina, hexagonal por serviço, REST interno.
+- `pkg/platform`: env config, slog JSON, health/readiness, graceful
+  shutdown, pgx, JetStream, OTel tracing, métricas Prometheus, IDs,
+  migrations embed, HTTP client com timeout/retry, outbox, JWT.
+- `scripts/new-service.sh` gera skeleton hexagonal
+  (domain → ports → adapters) com migrations embed.
+- `deploy/compose.yaml`: Postgres (init 17 bancos), NATS -js, OTel
+  Collector → Jaeger, Prometheus, Grafana, 18 serviços.
+- Validação: `go build`/`vet`/`gofmt` verdes; `docker-compose config`
+  OK; smoke do api-gateway respondendo healthz/readyz/status.
+
+## 2026-10-21 — Fase B: vertical slice da borda
+
+- Implementados `provider-service` (providers + partners),
+  `authz-service` (roles→scopes do monólito, grants, JWT HS256 com
+  claims `prv`/`prt`/`sid`/`scp`), `authn-service` (bcrypt, sessões 12h,
+  MFA TOTP RFC 6238 ±1 step, invites, bootstrap interno) e `api-gateway`
+  (rotas por prefixo, allowlist pública, JWT na borda, bloqueio de
+  `/internal/*`, status agregado).
+- `authn` resolve slug de provider via REST interno no `provider-service`
+  e manda o `authz-service` mintar o token — dependências síncronas
+  documentadas (login falha fechado se alguma cair).
+- Outbox ativo: mutação + evento na mesma transação
+  (`platform.InsertOutbox`), relay com `FOR UPDATE SKIP LOCKED` publica
+  no JetStream. Adicionado `platform.EnsureStream` (streams
+  `<PREFIX>_EVENTS`, subjects `<prefix>.>`); sem isso o publish falhava
+  com "no response from stream".
+- Fix OTel: `resource.NewSchemaless` no merge de resource — o SDK
+  v1.47 traz semconv 1.43 e conflitava com o semconv 1.26 do platform.
+- Scaffolding regenerado no padrão corrigido (domínio dono das portas
+  driven, migrations embed, EnsureStream).
+- Testes: vetores oficiais RFC 6238 (TOTP), JWT round-trip/expiração/
+  assinatura, roles→scopes, rotas e allowlist do gateway, Login do authn
+  com fakes (senha errada, slug desconhecido, usuário bloqueado, MFA).
+  `make lint` e `make test` verdes.
+- E2E validado com Postgres 17 + NATS -js em containers (`--cap-drop
+  ALL` + caps mínimas — sandbox não aceita caps padrão) e binários
+  nativos: criar provider → bootstrap user → login no gateway → JWT →
+  `/me`, `POST /partners`, status agregado; negativos 401/404 OK;
+  eventos `provider.provider.created` e `provider.partner.created`
+  publicados no JetStream.
+- `scripts/e2e-smoke.sh` criado e passando (SMOKE PASS) contra o
+  ambiente de validação.
+- Slice containerizado: imagens `vyms/*:0.1.0` (binário estático +
+  `FROM scratch`, ~23MB) — buildkit não roda RUN neste daemon.
+- `deploy/compose.sandbox.yaml` (override) + `scripts/build-images.sh`:
+  `cap_drop ALL` em tudo, caps mínimas no Postgres, `!override` nas
+  portas conflitantes. Stack inteira sobe:
+  `docker-compose -f deploy/compose.yaml -f deploy/compose.sandbox.yaml up -d`.
+- Fixes reais do compose: tag jaeger `1.62`→`1.62.0` (manifest
+  inexistente); nats ganhou `-m 8222` (healthcheck batia no monitoring
+  desligado); healthcheck do Postgres apontava para o db `techban`
+  inexistente → `-d postgres`.
+- Observabilidade E2E confirmada: Jaeger registra trace distribuído do
+  login (api-gateway → authn → provider, 5 spans); Prometheus e Grafana
+  (datasource provisionada) respondendo. Fase B concluída com compose.

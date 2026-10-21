@@ -1,0 +1,256 @@
+# VY TechBan MS — dev stack: infra + todos os serviços.
+# Infra apenas:   make infra
+# Stack completa: make services
+
+x-common-env: &common-env
+  NATS_URL: nats://nats:4222
+  OTEL_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  AUTHZ_JWT_SECRET: ${AUTHZ_JWT_SECRET:-dev-secret-change-me}
+
+x-service-base: &service-base
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  environment: *common-env
+  depends_on:
+    postgres:
+      condition: service_healthy
+    nats:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  # ---------- infra ----------
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: techban
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-techban_dev}
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U techban -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["5432:5432"]
+
+  nats:
+    image: nats:2-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8222/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["4222:4222", "8222:8222"]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otel/config.yaml:ro
+    depends_on: [jaeger]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["16686:16686"]
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports: ["3000:3000"]
+
+  # ---------- borda ----------
+  api-gateway:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: api-gateway}}
+    environment:
+      <<: *common-env
+      PORT: "8080"
+      AUTHN_URL: http://authn-service:8101
+      AUTHZ_URL: http://authz-service:8102
+      PROVIDER_URL: http://provider-service:8110
+    ports: ["8080:8080"]
+
+  authn-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: authn-service}}
+    environment:
+      <<: *common-env
+      PORT: "8101"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/authn?sslmode=disable
+      PROVIDER_URL: http://provider-service:8110
+      AUTHZ_URL: http://authz-service:8102
+    ports: ["8101:8101"]
+
+  authz-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: authz-service}}
+    environment:
+      <<: *common-env
+      PORT: "8102"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/authz?sslmode=disable
+    ports: ["8102:8102"]
+
+  # ---------- domínio: gestão & backoffice ----------
+  provider-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: provider-service}}
+    environment:
+      <<: *common-env
+      PORT: "8110"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/provider?sslmode=disable
+    ports: ["8110:8110"]
+
+  person-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: person-service}}
+    environment:
+      <<: *common-env
+      PORT: "8111"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/person?sslmode=disable
+    ports: ["8111:8111"]
+
+  commercial-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: commercial-service}}
+    environment:
+      <<: *common-env
+      PORT: "8112"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/commercial?sslmode=disable
+    ports: ["8112:8112"]
+
+  equipment-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: equipment-service}}
+    environment:
+      <<: *common-env
+      PORT: "8113"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/equipment?sslmode=disable
+    ports: ["8113:8113"]
+
+  # ---------- domínio: motor financeiro ----------
+  wallet-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: wallet-service}}
+    environment:
+      <<: *common-env
+      PORT: "8120"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/wallet?sslmode=disable
+    ports: ["8120:8120"]
+
+  charge-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: charge-service}}
+    environment:
+      <<: *common-env
+      PORT: "8121"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/charge?sslmode=disable
+    ports: ["8121:8121"]
+
+  debit-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: debit-service}}
+    environment:
+      <<: *common-env
+      PORT: "8122"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/debit?sslmode=disable
+    ports: ["8122:8122"]
+
+  vault-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: vault-service}}
+    environment:
+      <<: *common-env
+      PORT: "8123"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/vault?sslmode=disable
+    ports: ["8123:8123"]
+
+  # ---------- domínio: agregadores ----------
+  benefits-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: benefits-service}}
+    environment:
+      <<: *common-env
+      PORT: "8130"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/benefits?sslmode=disable
+    ports: ["8130:8130"]
+
+  products-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: products-service}}
+    environment:
+      <<: *common-env
+      PORT: "8131"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/products?sslmode=disable
+    ports: ["8131:8131"]
+
+  link-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: link-service}}
+    environment:
+      <<: *common-env
+      PORT: "8132"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/link?sslmode=disable
+    ports: ["8132:8132"]
+
+  notification-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: notification-service}}
+    environment:
+      <<: *common-env
+      PORT: "8133"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/notification?sslmode=disable
+    ports: ["8133:8133"]
+
+  # ---------- dados / liquidação / governança ----------
+  settlement-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: settlement-service}}
+    environment:
+      <<: *common-env
+      PORT: "8140"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/settlement?sslmode=disable
+    ports: ["8140:8140"]
+
+  audit-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: audit-service}}
+    environment:
+      <<: *common-env
+      PORT: "8141"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/audit?sslmode=disable
+    ports: ["8141:8141"]
+
+  whitelabel-service:
+    <<: *service-base
+    build: {context: .., dockerfile: deploy/Dockerfile, args: {SERVICE: whitelabel-service}}
+    environment:
+      <<: *common-env
+      PORT: "8142"
+      DATABASE_URL: postgres://techban:${POSTGRES_PASSWORD:-techban_dev}@postgres:5432/whitelabel?sslmode=disable
+    ports: ["8142:8142"]
+
+volumes:
+  pgdata:
+  natsdata:
