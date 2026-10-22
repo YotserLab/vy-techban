@@ -311,3 +311,28 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   benefits, products/contracts, audit, whitelabel).
 - Nota operacional: neste sandbox `docker restart` NÃO pega imagem
   retagueada — precisa rm -f + create.
+
+## 2026-10-22 (cont.) — Superapp e Portal reconstruídos como produtos reais
+
+- As sections portadas chamavam endpoints inexistentes
+  (`/api/v1/portal/portfolio`, `/campaigns`) — por isso pareciam
+  esboços vazios. Reescritas sobre as APIs reais (2 subagentes):
+- **Superapp (~1320 linhas):** hero de saldo com toggle, chips de
+  contas (balance via `/accounts/{id}/balance`), ações rápidas
+  (Pix/boleto/agendar), extrato com filtros, agenda (scheduled +
+  recurring debits 1-28), pontos (earn/redeem), marketplace com
+  consentimento LGPD, produtos (quote→contract→cancel). Nav: Início,
+  Extrato, Pagar, Agenda, Pontos, Produtos.
+- **Portal (~690 linhas):** KPIs (capturado/a receber/liquidado/links),
+  recebíveis com simulação de antecipação inline, liquidações (run
+  gated por canApprove), links de pagamento (criar/copiar URL pública
+  /pay/{token}/revogar), vendas, reconciliação com diferença destacada.
+- Divergências de contrato corrigidas pelos agentes ao validar nos
+  routers Go: key `scheduledPayments` (o código antigo lia `scheduled`
+  — quebrado), `marketplace/consents` exige `granted`, contracts
+  filtram por `kind` (não personId), balance não vem embutido em
+  WalletAccount.
+- Tipos legados de `shared/lib/api.ts` divergem dos payloads reais —
+  agentes usaram tipos locais; alinhar api.ts depois (dívida).
+- Validado no navegador real: sidebar com 6 telas por canal, dados
+  reais (contas do wallet, KPIs). tsc/eslint/vitest verdes.
