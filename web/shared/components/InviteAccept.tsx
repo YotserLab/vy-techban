@@ -4,6 +4,9 @@ import { roleLabels } from '@shared/lib/roles'
 
 const invalidInviteMessage = 'Este convite é inválido, expirou ou foi revogado.'
 
+const field =
+  'mt-1.5 w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2.5 text-sm text-fg-100 outline-none transition-colors focus:border-acc-400/70'
+
 export function InviteAccept({ token }: { token: string }) {
   const [invite, setInvite] = useState<PublicInvite | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -52,55 +55,68 @@ export function InviteAccept({ token }: { token: string }) {
   }
 
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">Carregando…</div>
+    return <div className="flex min-h-screen items-center justify-center bg-ink-950 text-sm text-fg-500">Carregando…</div>
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-6">
-      <div className="w-full max-w-sm space-y-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
+    <div className="flex min-h-screen items-center justify-center bg-ink-950 px-6 text-fg-100">
+      <div className="w-full max-w-sm space-y-5 rounded-2xl border border-ink-700 bg-ink-900 p-8">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-100">VY TechBan</h1>
-          <p className="mt-1 text-sm text-slate-400">Convite de acesso</p>
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-lg bg-acc-400 font-mono text-base font-semibold text-ink-950">
+              VY
+            </span>
+            <div className="leading-tight">
+              <p className="text-base font-semibold tracking-tight">TechBan</p>
+              <p className="text-xs text-fg-500">Plataforma financeira · sandbox</p>
+            </div>
+          </div>
+          <h1 className="mt-6 text-xl font-semibold tracking-tight">Convite de acesso</h1>
+          <p className="mt-1 text-sm text-fg-500">Defina seu nome e senha para ativar a conta.</p>
         </div>
         {invite ? (
           <form onSubmit={submit} className="space-y-5">
-            <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm">
-              <p className="text-slate-300">{invite.email}</p>
-              <p className="text-slate-400">
+            <div className="space-y-1 rounded-lg border border-ink-700 bg-ink-950 px-4 py-3 text-sm">
+              <p className="font-medium text-fg-100">{invite.email}</p>
+              <p className="text-fg-500">
                 {invite.providerName} · {roleLabels[invite.role] ?? invite.role}
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fg-600">
                 Válido até {new Date(invite.expiresAt).toLocaleDateString('pt-BR')}
               </p>
             </div>
-            <div>
-              <label htmlFor="invite-name" className="block text-sm text-slate-400">Nome completo</label>
+            <label htmlFor="invite-name" className="block text-sm">
+              <span className="text-[13px] text-fg-500">Nome completo</span>
               <input id="invite-name" value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })} required
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-emerald-600" />
-            </div>
-            <div>
-              <label htmlFor="invite-password" className="block text-sm text-slate-400">Senha</label>
+                className={field} />
+            </label>
+            <label htmlFor="invite-password" className="block text-sm">
+              <span className="text-[13px] text-fg-500">Senha</span>
               <input id="invite-password" type="password" value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-emerald-600" />
-            </div>
-            <div>
-              <label htmlFor="invite-confirm" className="block text-sm text-slate-400">Confirmar senha</label>
+                className={field} />
+            </label>
+            <label htmlFor="invite-confirm" className="block text-sm">
+              <span className="text-[13px] text-fg-500">Confirmar senha</span>
               <input id="invite-confirm" type="password" value={form.confirm}
                 onChange={(e) => setForm({ ...form, confirm: e.target.value })} required minLength={8}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-emerald-600" />
-            </div>
-            {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+                className={field} />
+            </label>
+            {error && (
+              <p role="alert" className="rounded-lg border border-bad-400/30 bg-bad-400/10 px-3 py-2 text-sm text-bad-400">{error}</p>
+            )}
             <button type="submit" disabled={submitting}
-              className="w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-500 disabled:opacity-50">
+              className="w-full rounded-lg bg-acc-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-acc-300 disabled:opacity-50">
               {submitting ? 'Criando conta…' : 'Aceitar convite'}
             </button>
           </form>
         ) : (
           <div className="space-y-4">
-            <p role="alert" className="text-sm text-red-400">{error ?? invalidInviteMessage}</p>
-            <a href="/" className="block w-full rounded-lg border border-slate-700 px-4 py-2 text-center text-sm font-medium text-slate-300 transition hover:bg-slate-800">
+            <p role="alert" className="rounded-lg border border-bad-400/30 bg-bad-400/10 px-3 py-2 text-sm text-bad-400">
+              {error ?? invalidInviteMessage}
+            </p>
+            <a href="/" className="block w-full rounded-lg border border-ink-600 px-4 py-2.5 text-center text-sm font-medium text-fg-300 transition-colors hover:bg-ink-850 hover:text-fg-100">
               Ir para o login
             </a>
           </div>

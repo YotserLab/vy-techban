@@ -1,5 +1,71 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-ink-950: #0b0e14;
+  --color-ink-900: #11141d;
+  --color-ink-850: #151925;
+  --color-ink-800: #1b2030;
+  --color-ink-700: #232a3b;
+  --color-ink-600: #2e3750;
+
+  --color-fg-100: #e8ecf4;
+  --color-fg-300: #b7bfd0;
+  --color-fg-500: #97a0b4;
+  --color-fg-600: #6b7488;
+
+  --color-acc-300: #f7c67a;
+  --color-acc-400: #f0a840;
+  --color-acc-500: #d98f2b;
+  --color-acc-950: #2a1f10;
+
+  --color-ok-400: #3dd68c;
+  --color-ok-950: #0f261c;
+  --color-bad-400: #f0637e;
+  --color-bad-950: #2a1018;
+  --color-info-400: #5b9df5;
+  --color-info-950: #101d30;
+  --color-warn-400: #e8b04b;
+}
 
 :root {
   color-scheme: dark;
+}
+
+body {
+  @apply bg-ink-950 text-fg-100 font-sans antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-acc-400) 30%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-600) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-acc-400);
+  outline-offset: 2px;
+}
+
+input, select, textarea, button {
+  font: inherit;
+}
+
+/* Ledger stream — the immutable ledger motif used on the login brand
+   panel. Rows drift upward continuously. */
+@keyframes ledger-scroll {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-50%); }
+}
+.ledger-stream {
+  animation: ledger-scroll 32s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ledger-stream { animation: none; }
 }

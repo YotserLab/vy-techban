@@ -181,26 +181,26 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
 
   return (
     <div className="space-y-8">
-      <p className="rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2 text-sm text-amber-300">
+      <p className="rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-2 text-sm text-warn-400">
         Experiência do cliente — operações bancárias e de pagamento em sandbox.
       </p>
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      {notice && <p className="text-sm text-emerald-400">{notice}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
+      {notice && <p className="text-sm text-ok-400">{notice}</p>}
 
       <section>
         <h2 className="text-lg font-medium">Catálogo de serviços</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {catalog.map((item) => (
-            <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
+            <div key={item.id} className="rounded-xl border border-ink-700 bg-ink-900/50 p-4">
               <div className="flex items-center justify-between">
                 <span className="font-medium">{item.name}</span>
-                <span className="rounded bg-amber-900/60 px-2 py-0.5 text-xs text-amber-300">sandbox</span>
+                <span className="rounded bg-warn-400/10 px-2 py-0.5 text-xs text-warn-400">sandbox</span>
               </div>
-              <p className="mt-1 text-xs text-slate-500">{item.category}</p>
-              {item.description && <p className="mt-2 text-sm text-slate-400">{item.description}</p>}
+              <p className="mt-1 text-xs text-fg-600">{item.category}</p>
+              {item.description && <p className="mt-2 text-sm text-fg-500">{item.description}</p>}
             </div>
           ))}
-          {catalog.length === 0 && <p className="text-sm text-slate-500">Catálogo vazio.</p>}
+          {catalog.length === 0 && <p className="text-sm text-fg-600">Catálogo vazio.</p>}
         </div>
       </section>
 
@@ -208,7 +208,7 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
         <h2 className="text-lg font-medium">Pagamentos agendados</h2>
         {canWrite && (
           <form onSubmit={schedule}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <Select label="Conta" value={schedForm.accountId} onChange={(e) => setSchedForm({ ...schedForm, accountId: e.target.value })}
               options={accounts.map((a) => ({ value: a.id, label: `${a.kind} (${fmtBRL(a.balanceCents)})` }))} />
             <Field label="Beneficiário" value={schedForm.beneficiary}
@@ -218,7 +218,7 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
             <Field label="Data" type="date" value={schedForm.scheduledFor}
               onChange={(e) => setSchedForm({ ...schedForm, scheduledFor: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Agendar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Agendar</button>
             </div>
           </form>
         )}
@@ -233,25 +233,25 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
         <h2 className="text-lg font-medium">Pix / Cobrança (sandbox)</h2>
         {canWrite && (
           <form onSubmit={createLink}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Field label="Valor (centavos)" type="number" min={1} value={linkForm.amountCents}
               onChange={(e) => setLinkForm({ ...linkForm, amountCents: e.target.value })} required />
             <Field label="Descrição" value={linkForm.description}
               onChange={(e) => setLinkForm({ ...linkForm, description: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
                 Gerar link
               </button>
             </div>
           </form>
         )}
         {lastLink && (
-          <div className="mt-4 rounded-xl border border-emerald-800 bg-emerald-950/30 p-4 text-sm">
-            <p className="font-medium text-emerald-300">Link criado</p>
-            <p className="mt-2 text-slate-300">
-              URL de checkout: <code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-xs">{checkoutUrl(lastLink.token)}</code>
+          <div className="mt-4 rounded-xl border border-ok-400/30 bg-ok-400/10 p-4 text-sm">
+            <p className="font-medium text-ok-400">Link criado</p>
+            <p className="mt-2 text-fg-300">
+              URL de checkout: <code className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-xs">{checkoutUrl(lastLink.token)}</code>
             </p>
-            <p className="mt-1 text-slate-400">
+            <p className="mt-1 text-fg-500">
               Token: <code className="font-mono text-xs">{lastLink.token}</code>
             </p>
           </div>
@@ -261,9 +261,9 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
             rows={links.map((l) => [
               l.description ?? '—',
               fmtBRL(l.amountCents),
-              <code className="font-mono text-xs text-slate-400">{checkoutUrl(l.token)}</code>,
+              <code className="font-mono text-xs text-fg-500">{checkoutUrl(l.token)}</code>,
               `${l.uses ?? 0}${l.maxUses != null ? `/${l.maxUses}` : ''}`,
-              <span className={`rounded px-2 py-0.5 text-xs ${l.active ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+              <span className={`rounded px-2 py-0.5 text-xs ${l.active ? 'bg-ok-400/10 text-ok-400' : 'bg-ink-800 text-fg-500'}`}>
                 {l.active ? 'ativo' : 'revogado'}
               </span>,
             ])}
@@ -279,12 +279,12 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
             <Field label="Filtrar por pessoa (ID)" value={personFilter}
               onChange={(e) => setPersonFilter(e.target.value)} />
           </div>
-          <button className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">
+          <button className="rounded-lg border border-ink-600 px-4 py-2 text-sm text-fg-300 hover:bg-ink-800">
             Filtrar
           </button>
         </form>
         {capturesUnavailable ? (
-          <p className="mt-4 text-sm text-slate-500">Consulta de capturas indisponível no momento.</p>
+          <p className="mt-4 text-sm text-fg-600">Consulta de capturas indisponível no momento.</p>
         ) : (
           <div className="mt-4">
             <DataTable headers={['Método', 'Valor', 'Canal', 'Status', 'Ambiente', 'Criado em']}
@@ -295,14 +295,14 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
                 c.status ?? '—',
                 c.sandbox === false
                   ? '—'
-                  : <span className="rounded bg-amber-900/60 px-2 py-0.5 text-xs text-amber-300">sandbox</span>,
+                  : <span className="rounded bg-warn-400/10 px-2 py-0.5 text-xs text-warn-400">sandbox</span>,
                 c.createdAt?.slice(0, 16) ?? '—',
               ])}
               empty="Nenhuma captura." />
           </div>
         )}
         <div className="mt-6">
-          <h3 className="text-sm font-medium text-slate-300">Recebíveis</h3>
+          <h3 className="text-sm font-medium text-fg-300">Recebíveis</h3>
           <div className="mt-3">
             <DataTable headers={['Valor', 'Vencimento', 'Status', 'Criado em']}
               rows={receivables.map((r) => [
@@ -315,7 +315,7 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
           </div>
         </div>
         <div className="mt-6">
-          <h3 className="text-sm font-medium text-slate-300">Antecipações (simulação)</h3>
+          <h3 className="text-sm font-medium text-fg-300">Antecipações (simulação)</h3>
           <div className="mt-3">
             <DataTable headers={['Recebível', 'Solicitado', 'Taxa', 'Líquido', 'Status', 'Criado em']}
               rows={anticipations.map((a) => [
@@ -335,13 +335,13 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
         <h2 className="text-lg font-medium">Suporte</h2>
         {canWrite && (
           <form onSubmit={openTicket}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Field label="Assunto" value={ticketForm.subject}
               onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })} required />
             <Field label="Mensagem" value={ticketForm.message}
               onChange={(e) => setTicketForm({ ...ticketForm, message: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Abrir chamado</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Abrir chamado</button>
             </div>
           </form>
         )}
@@ -354,12 +354,12 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
 
       <section>
         <h2 className="text-lg font-medium">Preferências de marketing</h2>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-fg-500">
           Consentimento por oferta do marketplace (rastreabilidade LGPD): origem e opt-in/opt-out.
         </p>
         {canWrite && (
           <form onSubmit={saveConsent}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <Select label="Oferta" value={consentForm.offerId}
               onChange={(e) => setConsentForm({ ...consentForm, offerId: e.target.value })}
               options={[{ value: '', label: 'Selecione' }, ...offers.map((o) => ({ value: o.id, label: o.title }))]}
@@ -383,11 +383,11 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
             <label className="flex items-end gap-2 pb-2 text-sm">
               <input type="checkbox" checked={consentForm.granted}
                 onChange={(e) => setConsentForm({ ...consentForm, granted: e.target.checked })}
-                className="h-4 w-4 accent-emerald-600" />
-              <span className="text-slate-300">Aceita receber comunicações</span>
+                className="h-4 w-4 accent-acc-400" />
+              <span className="text-fg-300">Aceita receber comunicações</span>
             </label>
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
                 Registrar
               </button>
             </div>
@@ -399,7 +399,7 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
               offerTitle(c.offerId),
               c.personId.slice(0, 8),
               c.source,
-              <span className={`rounded px-2 py-0.5 text-xs ${c.granted ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+              <span className={`rounded px-2 py-0.5 text-xs ${c.granted ? 'bg-ok-400/10 text-ok-400' : 'bg-ink-800 text-fg-500'}`}>
                 {c.granted ? 'concedido' : 'revogado'}
               </span>,
               c.createdAt.slice(0, 16),
@@ -410,14 +410,14 @@ export function Superapp({ canWrite }: { canWrite: boolean }) {
 
       <section>
         <h2 className="text-lg font-medium">FAQ</h2>
-        <p className="mt-1 rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2 text-xs text-amber-300">
+        <p className="mt-1 rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-2 text-xs text-warn-400">
           Conteúdo de demonstração — respostas estáticas de exemplo, sem vínculo com dados reais.
         </p>
         <div className="mt-4 space-y-3">
           {faqItems.map((item) => (
-            <details key={item.q} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-              <summary className="cursor-pointer text-sm font-medium text-slate-200">{item.q}</summary>
-              <p className="mt-2 text-sm text-slate-400">{item.a}</p>
+            <details key={item.q} className="rounded-xl border border-ink-700 bg-ink-900/50 p-4">
+              <summary className="cursor-pointer text-sm font-medium text-fg-100">{item.q}</summary>
+              <p className="mt-2 text-sm text-fg-500">{item.a}</p>
             </details>
           ))}
         </div>

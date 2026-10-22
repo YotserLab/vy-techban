@@ -29,7 +29,7 @@ describe('App', () => {
   test('shows login when unauthenticated', async () => {
     mockFetch()
     render(<App />)
-    await waitFor(() => expect(screen.getByText('Acesso à plataforma')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Acesso com as credenciais do seu tenant.')).toBeInTheDocument())
   })
 
   test('shows dashboard when authenticated', async () => {
@@ -37,6 +37,6 @@ describe('App', () => {
     mockFetch()
     render(<App />)
     await waitFor(() => expect(screen.getByText('TechBan Core')).toBeInTheDocument())
-    expect(screen.getByText('Admin · provider_admin')).toBeInTheDocument()
+    expect(screen.getByText('a@vy.local')).toBeInTheDocument()
   })
 })

@@ -46,21 +46,21 @@ export function Directory({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-6">
       {canWrite && (
-        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Select label="Tipo" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}
             options={[{ value: 'PJ', label: 'Pessoa Jurídica' }, { value: 'PF', label: 'Pessoa Física' }]} />
           <Field label="Nome / Razão social" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           <Field label="Documento" value={form.document} onChange={(e) => setForm({ ...form, document: e.target.value })} required />
           <Field label="E-mail" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <div className="sm:col-span-2 lg:col-span-4">
-            <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+            <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
               Cadastrar
             </button>
           </div>
         </form>
       )}
       <SearchField value={q} onChange={setQ} label="Buscar pessoas" placeholder="Buscar por nome ou documento" />
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
       <DataTable
         headers={['Tipo', 'Nome', 'Documento', 'E-mail', 'Criado em']}
         rows={persons.map((p) => [p.kind, p.name, p.document, p.email ?? '—', new Date(p.createdAt).toLocaleDateString('pt-BR')])}

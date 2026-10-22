@@ -94,17 +94,17 @@ export function Products({ canWrite, canWritePlans }: { canWrite: boolean; canWr
 
   return (
     <div className="space-y-8">
-      <p className="rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2 text-sm text-amber-300">
+      <p className="rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-2 text-sm text-warn-400">
         Produtos e cobranças recorrentes em sandbox — nenhuma cobrança real é executada.
       </p>
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      {notice && <p className="text-sm text-emerald-400">{notice}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
+      {notice && <p className="text-sm text-ok-400">{notice}</p>}
 
       <section>
         <h2 className="text-lg font-medium">Planos</h2>
         {canWritePlans && (
           <form onSubmit={createPlan}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-4">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
             <Field label="Nome" value={planForm.name}
               onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} required />
             <Field label="Descrição" value={planForm.description}
@@ -112,7 +112,7 @@ export function Products({ canWrite, canWritePlans }: { canWrite: boolean; canWr
             <Field label="Mensalidade (centavos)" type="number" min={0} value={planForm.monthlyCents}
               onChange={(e) => setPlanForm({ ...planForm, monthlyCents: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Criar plano</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar plano</button>
             </div>
           </form>
         )}
@@ -127,7 +127,7 @@ export function Products({ canWrite, canWritePlans }: { canWrite: boolean; canWr
         <h2 className="text-lg font-medium">Débitos recorrentes</h2>
         {canWritePlans ? (
           <form onSubmit={createDebit}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <Field label="ID da pessoa" value={debitForm.personId}
               onChange={(e) => setDebitForm({ ...debitForm, personId: e.target.value })} required />
             <Select label="Plano (opcional)" value={debitForm.planId}
@@ -138,11 +138,11 @@ export function Products({ canWrite, canWritePlans }: { canWrite: boolean; canWr
             <Field label="Dia do mês (1-28)" type="number" min={1} max={28} value={debitForm.dayOfMonth}
               onChange={(e) => setDebitForm({ ...debitForm, dayOfMonth: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Registrar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Registrar</button>
             </div>
           </form>
         ) : (
-          <p className="mt-4 text-sm text-slate-500">Somente leitura.</p>
+          <p className="mt-4 text-sm text-fg-600">Somente leitura.</p>
         )}
       </section>
 
@@ -150,7 +150,7 @@ export function Products({ canWrite, canWritePlans }: { canWrite: boolean; canWr
         <h2 className="text-lg font-medium">Marketplace</h2>
         {canWrite && (
           <form onSubmit={upsertOffer}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-6">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-6">
             <Field label="Parceiro" value={offerForm.partnerName}
               onChange={(e) => setOfferForm({ ...offerForm, partnerName: e.target.value })} required />
             <Field label="Título" value={offerForm.title}
@@ -164,32 +164,32 @@ export function Products({ canWrite, canWritePlans }: { canWrite: boolean; canWr
             <label className="flex items-end gap-2 pb-2 text-sm">
               <input type="checkbox" checked={offerForm.available}
                 onChange={(e) => setOfferForm({ ...offerForm, available: e.target.checked })}
-                className="h-4 w-4 accent-emerald-600" />
-              <span className="text-slate-300">Disponível</span>
+                className="h-4 w-4 accent-acc-400" />
+              <span className="text-fg-300">Disponível</span>
             </label>
             <div className="flex items-end sm:col-span-2 lg:col-span-6">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Salvar oferta</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Salvar oferta</button>
             </div>
           </form>
         )}
         <div className="mt-4 space-y-2">
           {offers.map((o) => (
-            <div key={o.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={o.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium">{o.title}</span>
-                <span className="ml-3 text-slate-400">{o.partnerName}</span>
-                <span className="ml-3 rounded bg-slate-800 px-2 py-0.5 text-xs">{o.category}</span>
+                <span className="ml-3 text-fg-500">{o.partnerName}</span>
+                <span className="ml-3 rounded bg-ink-800 px-2 py-0.5 text-xs">{o.category}</span>
               </div>
               <div className="flex items-center gap-3">
-                {o.pointsCost != null && <span className="text-xs text-slate-400">{o.pointsCost} pts</span>}
-                {o.priceCents != null && <span className="text-xs text-slate-400">{fmtBRL(o.priceCents)}</span>}
-                <span className={`rounded px-2 py-0.5 text-xs ${o.available ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+                {o.pointsCost != null && <span className="text-xs text-fg-500">{o.pointsCost} pts</span>}
+                {o.priceCents != null && <span className="text-xs text-fg-500">{fmtBRL(o.priceCents)}</span>}
+                <span className={`rounded px-2 py-0.5 text-xs ${o.available ? 'bg-ok-400/10 text-ok-400' : 'bg-ink-800 text-fg-500'}`}>
                   {o.available ? 'disponível' : 'indisponível'}
                 </span>
               </div>
             </div>
           ))}
-          {offers.length === 0 && <p className="text-sm text-slate-500">Nenhuma oferta.</p>}
+          {offers.length === 0 && <p className="text-sm text-fg-600">Nenhuma oferta.</p>}
         </div>
       </section>
     </div>

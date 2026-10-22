@@ -39,11 +39,11 @@ const NODES: Node[] = [
 ]
 
 const KIND_COLOR: Record<NodeKind, string> = {
-  edge: '#38bdf8',
-  domain: '#a78bfa',
-  finance: '#34d399',
-  infra: '#fbbf24',
-  data: '#f472b6',
+  edge: '#5b9df5',
+  domain: '#8b7ce8',
+  finance: '#3dd68c',
+  infra: '#f0a840',
+  data: '#e07ba8',
 }
 
 type Particle = {
@@ -107,8 +107,8 @@ export function LiveMap() {
         const msg = JSON.parse(e.data)
         const src = String(msg.subject ?? '').split('.')[0]
         if (src && NODES.some((n) => n.id === src)) {
-          spawn(src, 'nats', '#fbbf24', msg.subject)
-          for (const c of CONSUMERS) spawn('nats', c, '#f472b6')
+          spawn(src, 'nats', '#f0a840', msg.subject)
+          for (const c of CONSUMERS) spawn('nats', c, '#e07ba8')
           setAlive((n) => n + 1)
         }
       } catch { /* ignore malformed frames */ }
@@ -119,7 +119,7 @@ export function LiveMap() {
   const runFlow = useCallback((f: Flow) => {
     setFlow(f.name)
     for (let i = 0; i < f.path.length - 1; i++) {
-      setTimeout(() => spawn(f.path[i], f.path[i + 1], '#38bdf8', f.name), i * 350)
+      setTimeout(() => spawn(f.path[i], f.path[i + 1], '#5b9df5', f.name), i * 350)
     }
     setTimeout(() => setFlow(null), f.path.length * 350 + 400)
   }, [spawn])
@@ -132,11 +132,11 @@ export function LiveMap() {
     const draw = () => {
       const { width: W, height: H } = cv
       ctx.clearRect(0, 0, W, H)
-      ctx.fillStyle = '#0f172a'
+      ctx.fillStyle = '#0b0e14'
       ctx.fillRect(0, 0, W, H)
 
       // edges: gateway -> services, services -> nats, services -> postgres
-      ctx.strokeStyle = '#1e293b'
+      ctx.strokeStyle = '#1b2030'
       ctx.lineWidth = 1
       for (const n of NODES) {
         if (['gateway', 'nats', 'postgres'].includes(n.id)) continue
@@ -163,7 +163,7 @@ export function LiveMap() {
         ctx.fill()
         ctx.shadowBlur = 0
         if (p.label && p.t < 0.55) {
-          ctx.fillStyle = '#64748b'
+          ctx.fillStyle = '#6b7488'
           ctx.font = '9px ui-monospace, monospace'
           ctx.fillText(p.label.slice(0, 28), x + 6, y - 6)
         }
@@ -176,12 +176,12 @@ export function LiveMap() {
         const unknown = !real && !dead.current.has(n.id) && !['nats', 'postgres'].includes(n.id)
         ctx.beginPath()
         ctx.arc(n.x, n.y, NODE_R, 0, Math.PI * 2)
-        ctx.fillStyle = isDead ? '#7f1d1d' : '#1e293b'
+        ctx.fillStyle = isDead ? '#7f1d1d' : '#1b2030'
         ctx.strokeStyle = isDead ? '#ef4444' : KIND_COLOR[n.kind]
         ctx.lineWidth = hover === n.id ? 3 : 1.5
         ctx.fill()
         ctx.stroke()
-        ctx.fillStyle = isDead ? '#fca5a5' : unknown ? '#94a3b8' : '#e2e8f0'
+        ctx.fillStyle = isDead ? '#fca5a5' : unknown ? '#97a0b4' : '#e8ecf4'
         ctx.font = '10px ui-monospace, monospace'
         ctx.textAlign = 'center'
         ctx.fillText(n.label, n.x, n.y + 3)
@@ -224,26 +224,26 @@ export function LiveMap() {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold text-slate-100">Malha ao vivo</h2>
-        <span className={`rounded px-2 py-0.5 text-xs ${wsState === 'on' ? 'bg-emerald-900 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+        <h2 className="text-lg font-semibold text-fg-100">Malha ao vivo</h2>
+        <span className={`rounded px-2 py-0.5 text-xs ${wsState === 'on' ? 'bg-ok-400/10 text-ok-400' : 'bg-ink-800 text-fg-500'}`}>
           realtime {wsState}
         </span>
-        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">{alive} eventos</span>
-        {flow && <span className="rounded bg-sky-900 px-2 py-0.5 text-xs text-sky-300">▶ {flow}</span>}
+        <span className="rounded bg-ink-800 px-2 py-0.5 text-xs text-fg-500">{alive} eventos</span>
+        {flow && <span className="rounded bg-info-400/10 px-2 py-0.5 text-xs text-info-400">▶ {flow}</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         {FLOWS.map((f) => (
           <button key={f.name} onClick={() => runFlow(f)}
-            className="rounded border border-slate-700 bg-slate-800 px-3 py-1 text-xs text-slate-200 hover:border-sky-500">
+            className="rounded border border-ink-600 bg-ink-800 px-3 py-1 text-xs text-fg-100 hover:border-info-400">
             {f.name}
           </button>
         ))}
-        <span className="ml-auto self-center text-xs text-slate-500">clique num nó para simular falha</span>
+        <span className="ml-auto self-center text-xs text-fg-600">clique num nó para simular falha</span>
       </div>
       <canvas ref={canvasRef} width={800} height={500}
-        className="w-full rounded-lg border border-slate-800"
+        className="w-full rounded-lg border border-ink-700"
         onClick={onClick} onMouseMove={onMove} />
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-fg-600">
         status real a cada 5s · eventos reais do JetStream via websocket · clique num nó para matar/reviver (simulado)
       </p>
     </section>

@@ -58,7 +58,7 @@ export function Audit() {
   return (
     <div className="space-y-6">
       <form onSubmit={applyFilters}
-        className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-4">
+        className="grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
         <Field label="Entidade" value={filters.entity}
           onChange={(e) => setFilters({ ...filters, entity: e.target.value })}
           placeholder="ex.: payment, partner" />
@@ -66,16 +66,16 @@ export function Audit() {
           onChange={(e) => setFilters({ ...filters, action: e.target.value })}
           placeholder="ex.: payment.create" />
         <div className="flex items-end gap-2">
-          <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+          <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
             Filtrar
           </button>
           <button type="button" onClick={exportCsv}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">
+            className="rounded-lg border border-ink-600 px-4 py-2 text-sm text-fg-300 hover:bg-ink-800">
             Exportar CSV
           </button>
         </div>
       </form>
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
       <DataTable
         headers={['Quando', 'Ação', 'Entidade', 'Ator']}
         rows={events.map((e) => [

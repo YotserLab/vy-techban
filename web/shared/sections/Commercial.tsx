@@ -58,17 +58,17 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
 
   return (
     <div className="space-y-8">
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
 
       <section>
         <h2 className="text-lg font-medium">Representantes</h2>
         {canWrite && (
           <form onSubmit={submit('/api/v1/representatives', repForm, () => setRepForm({ name: '', code: '' }))}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Field label="Nome" value={repForm.name} onChange={(e) => setRepForm({ ...repForm, name: e.target.value })} required />
             <Field label="Código" value={repForm.code} onChange={(e) => setRepForm({ ...repForm, code: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Adicionar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Adicionar</button>
             </div>
           </form>
         )}
@@ -84,38 +84,38 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
           <form onSubmit={submit('/api/v1/proposals',
             { title: propForm.title, amountCents: propForm.amountCents ? Number(propForm.amountCents) : undefined },
             () => setPropForm({ title: '', amountCents: '' }))}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Field label="Título" value={propForm.title} onChange={(e) => setPropForm({ ...propForm, title: e.target.value })} required />
             <Field label="Valor (centavos)" type="number" value={propForm.amountCents}
               onChange={(e) => setPropForm({ ...propForm, amountCents: e.target.value })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Criar proposta</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar proposta</button>
             </div>
           </form>
         )}
         <div className="mt-4 space-y-2">
           {proposals.map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={p.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium">{p.title}</span>
-                <span className="ml-3 text-slate-400">{fmtBRL(p.amountCents)}</span>
+                <span className="ml-3 text-fg-500">{fmtBRL(p.amountCents)}</span>
                 <span className={`ml-3 rounded px-2 py-0.5 text-xs ${
-                  p.status === 'approved' ? 'bg-emerald-900 text-emerald-300' :
-                  p.status === 'rejected' ? 'bg-red-900 text-red-300' : 'bg-slate-800 text-slate-300'}`}>
+                  p.status === 'approved' ? 'bg-ok-400/10 text-ok-400' :
+                  p.status === 'rejected' ? 'bg-bad-400/10 text-bad-400' : 'bg-ink-800 text-fg-300'}`}>
                   {p.status}
                 </span>
               </div>
               {canApprove && p.status === 'submitted' && (
                 <div className="flex gap-2">
                   <button onClick={decide(p.id, 'approved')}
-                    className="rounded bg-emerald-700 px-3 py-1 text-xs text-white hover:bg-emerald-600">Aprovar</button>
+                    className="rounded bg-acc-500 px-3 py-1 text-xs text-ink-950 hover:bg-acc-400">Aprovar</button>
                   <button onClick={decide(p.id, 'rejected')}
-                    className="rounded bg-red-800 px-3 py-1 text-xs text-white hover:bg-red-700">Rejeitar</button>
+                    className="rounded bg-bad-400/30 px-3 py-1 text-xs text-fg-100 hover:bg-bad-400/40">Rejeitar</button>
                 </div>
               )}
             </div>
           ))}
-          {proposals.length === 0 && <p className="text-sm text-slate-500">Nenhuma proposta.</p>}
+          {proposals.length === 0 && <p className="text-sm text-fg-600">Nenhuma proposta.</p>}
         </div>
       </section>
 
@@ -125,13 +125,13 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
           <form onSubmit={submit('/api/v1/tariffs',
             { ...tariffForm, level: Number(tariffForm.level), percentBps: Number(tariffForm.percentBps), fixedCents: Number(tariffForm.fixedCents) },
             () => setTariffForm({ name: '', level: 0, percentBps: 0, fixedCents: 0 }))}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <Field label="Nome" value={tariffForm.name} onChange={(e) => setTariffForm({ ...tariffForm, name: e.target.value })} required />
             <Field label="Nível" type="number" value={tariffForm.level} onChange={(e) => setTariffForm({ ...tariffForm, level: Number(e.target.value) })} />
             <Field label="Taxa (bps)" type="number" value={tariffForm.percentBps} onChange={(e) => setTariffForm({ ...tariffForm, percentBps: Number(e.target.value) })} />
             <Field label="Fixo (centavos)" type="number" value={tariffForm.fixedCents} onChange={(e) => setTariffForm({ ...tariffForm, fixedCents: Number(e.target.value) })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Criar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar</button>
             </div>
           </form>
         )}
@@ -146,7 +146,7 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
         <h2 className="text-lg font-medium">Links autorizados</h2>
         {canWrite && (
           <form onSubmit={submit('/api/v1/links', linkForm, () => setLinkForm({ scope: 'onboarding', ttlHours: 24 }))}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Select label="Escopo" value={linkForm.scope} onChange={(e) => setLinkForm({ ...linkForm, scope: e.target.value })}
               options={[
                 { value: 'onboarding', label: 'Onboarding' },
@@ -156,7 +156,7 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
             <Field label="Validade (horas)" type="number" min={1} max={720} value={linkForm.ttlHours}
               onChange={(e) => setLinkForm({ ...linkForm, ttlHours: Number(e.target.value) })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Gerar link</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Gerar link</button>
             </div>
           </form>
         )}

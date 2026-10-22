@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
+import {
+  LayoutDashboard,
+  Waypoints,
+  Contact,
+  Handshake,
+  Users as UsersIcon,
+  Briefcase,
+  Package,
+  KanbanSquare,
+  Landmark,
+  Boxes,
+  Settings as SettingsIcon,
+  ScrollText,
+} from 'lucide-react'
 import { api, getToken, setToken, type Metrics, type User } from '@shared/lib/api'
 import { Login } from '@shared/components/Login'
 import { InviteAccept } from '@shared/components/InviteAccept'
+import { AppShell, type NavGroup } from '@shared/components/AppShell'
 import { StatCard } from '@shared/components/StatCard'
 import { ModuleCard } from '@shared/components/ModuleCard'
-import { StatusBadge } from '@shared/components/StatusBadge'
 import { StatusWidget } from '@shared/components/StatusWidget'
 import { Directory } from '@shared/sections/Directory'
 import { Partners } from '@shared/sections/Partners'
@@ -26,21 +40,6 @@ type ModuleInfo = {
 }
 
 type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'livemap'
-
-const tabs: { id: Tab; label: string; scope?: string }[] = [
-  { id: 'overview', label: 'Visão geral' },
-  { id: 'livemap', label: 'Malha ao vivo' },
-  { id: 'directory', label: 'Diretório', scope: 'directory:read' },
-  { id: 'partners', label: 'Parceiros', scope: 'partners:read' },
-  { id: 'users', label: 'Usuários', scope: 'users:read' },
-  { id: 'commercial', label: 'Comercial', scope: 'commercial:read' },
-  { id: 'products', label: 'Produtos', scope: 'catalog:read' },
-  { id: 'crm', label: 'CRM', scope: 'commercial:read' },
-  { id: 'finance', label: 'Financeiro', scope: 'payments:read' },
-  { id: 'operations', label: 'Operações', scope: 'assets:read' },
-  { id: 'settings', label: 'Configurações', scope: 'settings:read' },
-  { id: 'audit', label: 'Auditoria', scope: 'audit:read' },
-]
 
 export function App() {
   // Rota pública: aceite de convite de usuário (sem login), mesmo padrão de /pay/{token}.
@@ -97,87 +96,106 @@ export function App() {
     return <InviteAccept token={decodeURIComponent(inviteToken)} />
   }
   if (authenticated === null) {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">Carregando…</div>
+    return <div className="flex min-h-screen items-center justify-center bg-ink-950 text-fg-500">Carregando…</div>
   }
   if (!authenticated) {
     return <Login onSuccess={loadSession} />
   }
 
   const hasScope = (scope?: string) => !scope || scopes.includes('*') || scopes.includes(scope)
-  const visibleTabs = tabs.filter((t) => hasScope(t.scope))
-  const activeTab = visibleTabs.some((t) => t.id === tab) ? tab : 'overview'
+
+  const groups: NavGroup[] = [
+    {
+      title: 'Plataforma',
+      items: [
+        { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+        { id: 'livemap', label: 'Malha ao vivo', icon: Waypoints },
+      ],
+    },
+    {
+      title: 'Diretório & acesso',
+      items: [
+        { id: 'directory', label: 'Diretório', icon: Contact, hidden: !hasScope('directory:read') },
+        { id: 'partners', label: 'Parceiros', icon: Handshake, hidden: !hasScope('partners:read') },
+        { id: 'users', label: 'Usuários', icon: UsersIcon, hidden: !hasScope('users:read') },
+      ],
+    },
+    {
+      title: 'Comercial',
+      items: [
+        { id: 'commercial', label: 'Comercial', icon: Briefcase, hidden: !hasScope('commercial:read') },
+        { id: 'products', label: 'Produtos', icon: Package, hidden: !hasScope('catalog:read') },
+        { id: 'crm', label: 'CRM', icon: KanbanSquare, hidden: !hasScope('commercial:read') },
+      ],
+    },
+    {
+      title: 'Financeiro',
+      items: [
+        { id: 'finance', label: 'Financeiro', icon: Landmark, hidden: !hasScope('payments:read') },
+        { id: 'operations', label: 'Operações', icon: Boxes, hidden: !hasScope('assets:read') },
+      ],
+    },
+    {
+      title: 'Sistema',
+      items: [
+        { id: 'settings', label: 'Configurações', icon: SettingsIcon, hidden: !hasScope('settings:read') },
+        { id: 'audit', label: 'Auditoria', icon: ScrollText, hidden: !hasScope('audit:read') },
+      ],
+    },
+  ]
+
+  const visibleTabIds = groups.flatMap((g) => g.items.filter((i) => !i.hidden).map((i) => i.id))
+  const activeTab = visibleTabIds.includes(tab) ? tab : 'overview'
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-7xl px-6 py-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
+    <AppShell
+      channel="Backoffice"
+      groups={groups}
+      active={activeTab}
+      onNavigate={(id) => setTab(id as Tab)}
+      tenant={user?.providerId ?? undefined}
+      userEmail={user?.email ?? ''}
+      onLogout={logout}
+    >
+      {activeTab === 'overview' && (
+        <div className="space-y-8">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight">VY TechBan</h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Plataforma unificada de tecnologia financeira — fundação TechBan
-            </p>
+            <h1 className="text-lg font-semibold tracking-tight">Visão geral</h1>
+            <p className="mt-1 text-sm text-fg-500">Plataforma unificada de tecnologia financeira.</p>
           </div>
-          <div className="flex items-center gap-3">
-            <StatusBadge status="operational" />
-            <span className="text-sm text-slate-400">{user?.name} · {user?.role}</span>
-            <button onClick={logout}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
-              Sair
-            </button>
-          </div>
-        </header>
-
-        <nav className="mt-6 flex gap-2 border-b border-slate-800">
-          {visibleTabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={`px-4 py-2 text-sm font-medium transition ${
-                activeTab === t.id
-                  ? 'border-b-2 border-emerald-500 text-emerald-400'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}>
-              {t.label}
-            </button>
-          ))}
-        </nav>
-
-        <main className="mt-8">
-          {activeTab === 'overview' && (
-            <div className="space-y-8">
-              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard label="Módulos ativos" value={modules.filter((m) => m.status === 'implemented').length} />
-                <StatCard label="Parceiros" value={metrics?.partners ?? '—'} />
-                <StatCard label="Pessoas" value={metrics?.persons ?? '—'} />
-                <StatCard label="Propostas" value={metrics?.proposals ?? '—'} />
-                <StatCard label="Pagamentos" value={metrics?.payments ?? '—'} />
-                <StatCard label="Ativos" value={metrics?.assets ?? '—'} />
-                <StatCard label="Eventos de auditoria" value={metrics?.auditEvents ?? '—'} />
-                <StatCard label="Escopos" value={scopes.length} />
-              </section>
-              <StatusWidget />
-              <section>
-                <h2 className="text-lg font-medium">Módulos da plataforma</h2>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {modules.map((mod) => (
-                    <ModuleCard key={mod.id} title={mod.label}
-                      description={mod.description ?? 'Módulo da plataforma'} status={mod.status} />
-                  ))}
-                </div>
-              </section>
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Módulos ativos" value={modules.filter((m) => m.status === 'implemented').length} />
+            <StatCard label="Parceiros" value={metrics?.partners ?? '—'} />
+            <StatCard label="Pessoas" value={metrics?.persons ?? '—'} />
+            <StatCard label="Propostas" value={metrics?.proposals ?? '—'} />
+            <StatCard label="Pagamentos" value={metrics?.payments ?? '—'} />
+            <StatCard label="Ativos" value={metrics?.assets ?? '—'} />
+            <StatCard label="Eventos de auditoria" value={metrics?.auditEvents ?? '—'} />
+            <StatCard label="Escopos" value={scopes.length} />
+          </section>
+          <StatusWidget />
+          <section>
+            <h2 className="text-lg font-medium">Módulos da plataforma</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {modules.map((mod) => (
+                <ModuleCard key={mod.id} title={mod.label}
+                  description={mod.description ?? 'Módulo da plataforma'} status={mod.status} />
+              ))}
             </div>
-          )}
-          {activeTab === 'directory' && <Directory canWrite={hasScope('directory:write')} />}
-          {activeTab === 'partners' && <Partners canWrite={hasScope('partners:write')} />}
-          {activeTab === 'users' && <Users canWrite={hasScope('users:write')} />}
-          {activeTab === 'commercial' && <Commercial canWrite={hasScope('commercial:write')} canApprove={hasScope('commercial:approve')} />}
-          {activeTab === 'products' && <Products canWrite={hasScope('catalog:write')} canWritePlans={hasScope('commercial:write')} />}
-          {activeTab === 'crm' && <CRM canWrite={hasScope('commercial:write')} />}
-          {activeTab === 'finance' && <Finance canWrite={hasScope('payments:write') || hasScope('wallet:write')} />}
-          {activeTab === 'operations' && <Operations canWrite={hasScope('assets:write') || hasScope('notifications:write')} />}
-          {activeTab === 'settings' && <Settings canWrite={hasScope('settings:write')} />}
-          {activeTab === 'audit' && <Audit />}
-          {activeTab === 'livemap' && <LiveMap />}
-        </main>
-      </div>
-    </div>
+          </section>
+        </div>
+      )}
+      {activeTab === 'directory' && <Directory canWrite={hasScope('directory:write')} />}
+      {activeTab === 'partners' && <Partners canWrite={hasScope('partners:write')} />}
+      {activeTab === 'users' && <Users canWrite={hasScope('users:write')} />}
+      {activeTab === 'commercial' && <Commercial canWrite={hasScope('commercial:write')} canApprove={hasScope('commercial:approve')} />}
+      {activeTab === 'products' && <Products canWrite={hasScope('catalog:write')} canWritePlans={hasScope('commercial:write')} />}
+      {activeTab === 'crm' && <CRM canWrite={hasScope('commercial:write')} />}
+      {activeTab === 'finance' && <Finance canWrite={hasScope('payments:write') || hasScope('wallet:write')} />}
+      {activeTab === 'operations' && <Operations canWrite={hasScope('assets:write') || hasScope('notifications:write')} />}
+      {activeTab === 'settings' && <Settings canWrite={hasScope('settings:write')} />}
+      {activeTab === 'audit' && <Audit />}
+      {activeTab === 'livemap' && <LiveMap />}
+    </AppShell>
   )
 }

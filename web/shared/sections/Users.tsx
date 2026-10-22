@@ -14,10 +14,10 @@ const inviteStatusLabels: Record<string, string> = {
 }
 
 const inviteStatusStyles: Record<string, string> = {
-  pending: 'bg-amber-900 text-amber-300',
-  accepted: 'bg-emerald-900 text-emerald-300',
-  revoked: 'bg-red-900 text-red-300',
-  expired: 'bg-slate-800 text-slate-400',
+  pending: 'bg-warn-400/10 text-warn-400',
+  accepted: 'bg-ok-400/10 text-ok-400',
+  revoked: 'bg-bad-400/10 text-bad-400',
+  expired: 'bg-ink-800 text-fg-500',
 }
 
 const inviteUrl = (token: string) => `${window.location.origin}/invite/${token}`
@@ -107,7 +107,7 @@ export function Users({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-6">
       {canWrite && (
-        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
+        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           <Field label="E-mail" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
           <Field label="Senha" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} />
@@ -118,7 +118,7 @@ export function Users({ canWrite }: { canWrite: boolean }) {
               { value: 'provider_admin', label: roleLabels.provider_admin },
             ]} />
           <div className="flex items-end">
-            <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+            <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
               Criar usuário
             </button>
           </div>
@@ -126,7 +126,7 @@ export function Users({ canWrite }: { canWrite: boolean }) {
       )}
 
       {canWrite && (
-        <section aria-labelledby="invites-heading" className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+        <section aria-labelledby="invites-heading" className="space-y-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5">
           <h2 id="invites-heading" className="text-lg font-medium">Convites</h2>
           <form onSubmit={submitInvite} className="grid gap-4 sm:grid-cols-3">
             <Field label="E-mail" type="email" value={inviteForm.email}
@@ -140,64 +140,64 @@ export function Users({ canWrite }: { canWrite: boolean }) {
                 { value: 'partner_user', label: roleLabels.partner_user },
               ]} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
                 Gerar convite
               </button>
             </div>
           </form>
           {lastInvite && (
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-fg-300">
               Link do convite:{' '}
-              <code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-xs break-all">{inviteUrl(lastInvite.token)}</code>
+              <code className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-xs break-all">{inviteUrl(lastInvite.token)}</code>
               <button type="button" onClick={() => copyInviteLink(lastInvite)}
-                className="ml-2 rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-300 hover:bg-slate-800">
+                className="ml-2 rounded border border-ink-600 px-2 py-0.5 text-xs text-fg-300 hover:bg-ink-800">
                 {copiedId === lastInvite.id ? 'Copiado!' : 'Copiar'}
               </button>
             </p>
           )}
           <div className="space-y-2">
             {invites.map((inv) => (
-              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 px-4 py-3 text-sm">
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-700 px-4 py-3 text-sm">
                 <div>
                   <span className="font-medium">{inv.email}</span>
-                  <span className="ml-3 rounded bg-slate-800 px-2 py-0.5 text-xs">{roleLabels[inv.role] ?? inv.role}</span>
-                  <span className={`ml-2 rounded px-2 py-0.5 text-xs ${inviteStatusStyles[inv.status] ?? 'bg-slate-800 text-slate-300'}`}>
+                  <span className="ml-3 rounded bg-ink-800 px-2 py-0.5 text-xs">{roleLabels[inv.role] ?? inv.role}</span>
+                  <span className={`ml-2 rounded px-2 py-0.5 text-xs ${inviteStatusStyles[inv.status] ?? 'bg-ink-800 text-fg-300'}`}>
                     {inviteStatusLabels[inv.status] ?? inv.status}
                   </span>
-                  <span className="ml-3 text-xs text-slate-500">
+                  <span className="ml-3 text-xs text-fg-600">
                     expira em {new Date(inv.expiresAt).toLocaleDateString('pt-BR')}
                   </span>
                 </div>
                 {inv.status === 'pending' && (
                   <div className="flex gap-2">
                     <button type="button" onClick={() => copyInviteLink(inv)}
-                      className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                      className="rounded border border-ink-600 px-3 py-1 text-xs text-fg-300 hover:bg-ink-800">
                       {copiedId === inv.id ? 'Copiado!' : 'Copiar link'}
                     </button>
                     <button type="button" onClick={() => revokeInvite(inv.id)}
-                      className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                      className="rounded border border-ink-600 px-3 py-1 text-xs text-fg-300 hover:bg-ink-800">
                       Revogar
                     </button>
                   </div>
                 )}
               </div>
             ))}
-            {invites.length === 0 && <p className="text-sm text-slate-500">Nenhum convite.</p>}
+            {invites.length === 0 && <p className="text-sm text-fg-600">Nenhum convite.</p>}
           </div>
         </section>
       )}
 
       <SearchField value={q} onChange={setQ} label="Buscar usuários" placeholder="Buscar por nome ou e-mail" />
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
       {canWrite ? (
         <div className="space-y-2">
           {users.map((u) => (
-            <div key={u.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={u.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium">{u.name}</span>
-                <span className="ml-3 text-slate-400">{u.email}</span>
-                <span className="ml-3 rounded bg-slate-800 px-2 py-0.5 text-xs">{roleLabels[u.role] ?? u.role}</span>
-                <span className={`ml-2 rounded px-2 py-0.5 text-xs ${u.status === 'active' ? 'bg-emerald-900 text-emerald-300' : 'bg-red-900 text-red-300'}`}>
+                <span className="ml-3 text-fg-500">{u.email}</span>
+                <span className="ml-3 rounded bg-ink-800 px-2 py-0.5 text-xs">{roleLabels[u.role] ?? u.role}</span>
+                <span className={`ml-2 rounded px-2 py-0.5 text-xs ${u.status === 'active' ? 'bg-ok-400/10 text-ok-400' : 'bg-bad-400/10 text-bad-400'}`}>
                   {u.status}
                 </span>
               </div>
@@ -207,20 +207,20 @@ export function Users({ canWrite }: { canWrite: boolean }) {
                     await api(`/api/v1/users/${u.id}/status`, { method: 'POST', body: JSON.stringify({ status: u.status === 'active' ? 'blocked' : 'active' }) })
                     await load()
                   } catch (err) { setError(err instanceof Error ? err.message : 'Erro') }
-                }} className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                }} className="rounded border border-ink-600 px-3 py-1 text-xs text-fg-300 hover:bg-ink-800">
                   {u.status === 'active' ? 'Bloquear' : 'Desbloquear'}
                 </button>
                 <button onClick={async () => {
                   try {
                     await api(`/api/v1/users/${u.id}/sessions/revoke`, { method: 'POST' })
                   } catch (err) { setError(err instanceof Error ? err.message : 'Erro') }
-                }} className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                }} className="rounded border border-ink-600 px-3 py-1 text-xs text-fg-300 hover:bg-ink-800">
                   Revogar sessões
                 </button>
               </div>
             </div>
           ))}
-          {users.length === 0 && <p className="text-sm text-slate-500">{emptyUsers}</p>}
+          {users.length === 0 && <p className="text-sm text-fg-600">{emptyUsers}</p>}
         </div>
       ) : (
         <DataTable

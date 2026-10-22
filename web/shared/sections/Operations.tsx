@@ -123,14 +123,14 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
 
   return (
     <div className="space-y-8">
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      {notice && <p className="text-sm text-emerald-400">{notice}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
+      {notice && <p className="text-sm text-ok-400">{notice}</p>}
 
       <section>
         <h2 className="text-lg font-medium">Equipamentos e ativos</h2>
         {canWrite && (
           <form onSubmit={createAsset}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-4">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
             <Select label="Tipo" value={assetForm.kind} onChange={(e) => setAssetForm({ ...assetForm, kind: e.target.value })}
               options={[
                 { value: 'pos', label: 'POS' },
@@ -142,24 +142,24 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
             <Field label="Serial" value={assetForm.serial} onChange={(e) => setAssetForm({ ...assetForm, serial: e.target.value })} required />
             <Field label="Modelo" value={assetForm.model} onChange={(e) => setAssetForm({ ...assetForm, model: e.target.value })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Cadastrar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Cadastrar</button>
             </div>
           </form>
         )}
         <div className="mt-4 space-y-2">
           {assets.map((a) => (
-            <div key={a.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={a.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium uppercase">{a.kind}</span>
-                <span className="ml-3 font-mono text-slate-400">{a.serial}</span>
-                {a.model && <span className="ml-3 text-slate-500">{a.model}</span>}
-                <span className="ml-3 rounded bg-slate-800 px-2 py-0.5 text-xs">{a.status}</span>
+                <span className="ml-3 font-mono text-fg-500">{a.serial}</span>
+                {a.model && <span className="ml-3 text-fg-600">{a.model}</span>}
+                <span className="ml-3 rounded bg-ink-800 px-2 py-0.5 text-xs">{a.status}</span>
               </div>
               {canWrite && (
                 <div className="flex gap-1">
                   {assetStatuses.filter((s) => s !== a.status).map((s) => (
                     <button key={s} onClick={setStatus(a.id, s)}
-                      className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-400 hover:bg-slate-800">
+                      className="rounded border border-ink-600 px-2 py-1 text-xs text-fg-500 hover:bg-ink-800">
                       {s}
                     </button>
                   ))}
@@ -167,7 +167,7 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
               )}
             </div>
           ))}
-          {assets.length === 0 && <p className="text-sm text-slate-500">Nenhum ativo.</p>}
+          {assets.length === 0 && <p className="text-sm text-fg-600">Nenhum ativo.</p>}
         </div>
       </section>
 
@@ -176,14 +176,14 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
           <h2 className="text-lg font-medium">Notificações</h2>
           {canWrite && (
             <button onClick={dispatchNotifications}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
+              className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-fg-300 hover:bg-ink-800">
               Despachar notificações
             </button>
           )}
         </div>
         {canWrite && (
           <form onSubmit={sendNotif}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <Select label="Canal" value={notifForm.channel} onChange={(e) => setNotifForm({ ...notifForm, channel: e.target.value })}
               options={[
                 { value: 'email', label: 'E-mail' },
@@ -197,7 +197,7 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
             <Field label="Mensagem" value={notifForm.body}
               onChange={(e) => setNotifForm({ ...notifForm, body: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Enviar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Enviar</button>
             </div>
           </form>
         )}
@@ -212,23 +212,23 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
         <h2 className="text-lg font-medium">Terminais (POS/SmartPOS)</h2>
         {canWrite && (
           <form onSubmit={createTerminal}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Field label="Nome do terminal" value={termForm.label}
               onChange={(e) => setTermForm({ ...termForm, label: e.target.value })} required />
             <div className="text-sm">
-              <span className="text-slate-400">Capacidades</span>
+              <span className="text-fg-500">Capacidades</span>
               <div className="mt-2 flex flex-wrap gap-3">
                 {terminalCapabilities.map((cap) => (
-                  <label key={cap} className="flex items-center gap-1.5 text-xs text-slate-300">
+                  <label key={cap} className="flex items-center gap-1.5 text-xs text-fg-300">
                     <input type="checkbox" checked={termForm.capabilities.includes(cap)}
-                      onChange={() => toggleCapability(cap)} className="h-4 w-4 accent-emerald-600" />
+                      onChange={() => toggleCapability(cap)} className="h-4 w-4 accent-acc-400" />
                     {cap}
                   </label>
                 ))}
               </div>
             </div>
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Cadastrar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Cadastrar</button>
             </div>
           </form>
         )}
@@ -243,7 +243,7 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
         <h2 className="text-lg font-medium">Captura de pagamento (sandbox)</h2>
         {canWrite ? (
           <form onSubmit={capture}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-6">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-6">
             <Select label="Terminal" value={capForm.terminalId}
               onChange={(e) => setCapForm({ ...capForm, terminalId: e.target.value })}
               options={[{ value: '', label: 'Sem terminal' }, ...terminals.map((t) => ({ value: t.id, label: t.label }))]} />
@@ -265,11 +265,11 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
             <Field label="Chave de idempotência" value={capForm.idempotencyKey}
               onChange={(e) => setCapForm({ ...capForm, idempotencyKey: e.target.value })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Capturar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Capturar</button>
             </div>
           </form>
         ) : (
-          <p className="mt-4 text-sm text-slate-500">Somente leitura.</p>
+          <p className="mt-4 text-sm text-fg-600">Somente leitura.</p>
         )}
       </section>
     </div>

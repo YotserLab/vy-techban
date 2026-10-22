@@ -182,16 +182,16 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
 
   return (
     <div className="space-y-8">
-      <p className="rounded-lg border border-amber-800 bg-amber-950/40 px-4 py-2 text-sm text-amber-300">
+      <p className="rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-2 text-sm text-warn-400">
         Ambiente sandbox — nenhuma cobrança real é processada.
       </p>
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
 
       <section>
         <h2 className="text-lg font-medium">Pagamentos (sandbox)</h2>
         {canWrite && (
           <form onSubmit={createPayment}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-4">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
             <Select label="Método" value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}
               options={[
                 { value: 'pix', label: 'Pix' },
@@ -203,30 +203,30 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
             <Field label="Referência externa" value={payForm.externalId}
               onChange={(e) => setPayForm({ ...payForm, externalId: e.target.value })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Criar cobrança</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar cobrança</button>
             </div>
           </form>
         )}
         <div className="mt-4 space-y-2">
           {payments.map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={p.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium uppercase">{p.method}</span>
                 <span className="ml-3">{fmtBRL(p.amountCents)}</span>
-                <span className="ml-3 rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">{p.status}</span>
-                <span className="ml-2 rounded bg-amber-900/60 px-2 py-0.5 text-xs text-amber-300">sandbox</span>
+                <span className="ml-3 rounded bg-ink-800 px-2 py-0.5 text-xs text-fg-300">{p.status}</span>
+                <span className="ml-2 rounded bg-warn-400/10 px-2 py-0.5 text-xs text-warn-400">sandbox</span>
               </div>
               {canWrite && p.status === 'authorized' && (
                 <div className="flex gap-2">
                   <button onClick={setStatus(p.id, 'captured')}
-                    className="rounded bg-emerald-700 px-3 py-1 text-xs text-white">Capturar</button>
+                    className="rounded bg-acc-500 px-3 py-1 text-xs text-ink-950">Capturar</button>
                   <button onClick={setStatus(p.id, 'cancelled')}
-                    className="rounded bg-red-800 px-3 py-1 text-xs text-white">Cancelar</button>
+                    className="rounded bg-bad-400/30 px-3 py-1 text-xs text-fg-100">Cancelar</button>
                 </div>
               )}
             </div>
           ))}
-          {payments.length === 0 && <p className="text-sm text-slate-500">Nenhum pagamento.</p>}
+          {payments.length === 0 && <p className="text-sm text-fg-600">Nenhum pagamento.</p>}
         </div>
       </section>
 
@@ -235,7 +235,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
           <h2 className="text-lg font-medium">Wallet / Ledger</h2>
           {canWrite && (
             <button onClick={createAccount}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
+              className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-fg-300 hover:bg-ink-800">
               Nova conta
             </button>
           )}
@@ -247,7 +247,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
         </div>
         {canWrite && accounts.length > 0 && (
           <form onSubmit={postEntry}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-5">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-5">
             <Select label="Conta" value={ledgerForm.accountId} onChange={(e) => setLedgerForm({ ...ledgerForm, accountId: e.target.value })}
               options={accounts.map((a) => ({ value: a.id, label: a.kind }))} />
             <Select label="Direção" value={ledgerForm.direction} onChange={(e) => setLedgerForm({ ...ledgerForm, direction: e.target.value })}
@@ -257,7 +257,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
             <Field label="Referência" value={ledgerForm.reference}
               onChange={(e) => setLedgerForm({ ...ledgerForm, reference: e.target.value })} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Lançar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Lançar</button>
             </div>
           </form>
         )}
@@ -277,7 +277,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
         </div>
         {canWrite && accounts.length > 0 && (
           <form onSubmit={createReceivable}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-4">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
             <Select label="Conta" value={recForm.accountId}
               onChange={(e) => setRecForm({ ...recForm, accountId: e.target.value })}
               options={[{ value: '', label: 'Selecione' }, ...accounts.map((a) => ({ value: a.id, label: `${a.kind} (${fmtBRL(a.balanceCents)})` }))]}
@@ -287,7 +287,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
             <Field label="Vencimento" type="date" value={recForm.dueDate}
               onChange={(e) => setRecForm({ ...recForm, dueDate: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Criar recebível</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar recebível</button>
             </div>
           </form>
         )}
@@ -312,7 +312,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
               <Field label="Liquidar até" type="date" value={settleUpTo}
                 onChange={(e) => setSettleUpTo(e.target.value)} />
               <button onClick={runSettlement}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+                className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
                 Executar liquidação
               </button>
             </div>
@@ -335,11 +335,11 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
         <h2 className="text-lg font-medium">Reconciliação</h2>
         {canWrite && (
           <form onSubmit={runReconciliation}
-            className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Field label="Período" type="month" value={reconPeriod}
               onChange={(e) => setReconPeriod(e.target.value)} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
                 Executar reconciliação
               </button>
             </div>
@@ -347,21 +347,21 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
         )}
         <div className="mt-4 space-y-2">
           {reports.map((r) => (
-            <div key={r.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={r.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium">{r.period}</span>
-                <span className="ml-3 text-slate-400">capturado {fmtBRL(r.capturedCents)}</span>
-                <span className="ml-3 text-slate-400">liquidado {fmtBRL(r.settledCents)}</span>
-                <span className="ml-3 text-xs text-slate-500">{r.createdAt.slice(0, 16)}</span>
+                <span className="ml-3 text-fg-500">capturado {fmtBRL(r.capturedCents)}</span>
+                <span className="ml-3 text-fg-500">liquidado {fmtBRL(r.settledCents)}</span>
+                <span className="ml-3 text-xs text-fg-600">{r.createdAt.slice(0, 16)}</span>
               </div>
               <span className={`rounded px-2 py-0.5 text-xs ${
-                r.divergentCount > 0 ? 'bg-red-900/60 text-red-300' : 'bg-emerald-900/60 text-emerald-300'
+                r.divergentCount > 0 ? 'bg-bad-400/10 text-bad-400' : 'bg-ok-400/10 text-ok-400'
               }`}>
                 {r.divergentCount} divergência{r.divergentCount === 1 ? '' : 's'}
               </span>
             </div>
           ))}
-          {reports.length === 0 && <p className="text-sm text-slate-500">Nenhum relatório de reconciliação.</p>}
+          {reports.length === 0 && <p className="text-sm text-fg-600">Nenhum relatório de reconciliação.</p>}
         </div>
       </section>
 
@@ -372,14 +372,14 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
             <Field label="Período" type="month" value={reportPeriod}
               onChange={(e) => setReportPeriod(e.target.value)} required />
           </div>
-          <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+          <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
             Consultar
           </button>
         </form>
         {reportsLoaded && (
           <div className="mt-4 grid gap-6 lg:grid-cols-2">
             <div>
-              <h3 className="text-sm font-medium text-slate-300">
+              <h3 className="text-sm font-medium text-fg-300">
                 Taxas por nível — {fees?.period ?? reportPeriod}
               </h3>
               <div className="mt-3">
@@ -392,24 +392,24 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
                   empty="Sem dados de taxas para o período." />
               </div>
               {fees && (
-                <p className="mt-3 text-sm text-slate-300">
+                <p className="mt-3 text-sm text-fg-300">
                   Total de taxas: <span className="font-medium">{fees.totalFeeCents != null ? fmtBRL(fees.totalFeeCents) : '—'}</span>
                 </p>
               )}
             </div>
             <div>
-              <h3 className="text-sm font-medium text-slate-300">
+              <h3 className="text-sm font-medium text-fg-300">
                 Volumes — {volumes?.period ?? reportPeriod}
               </h3>
               {volumes && (
                 <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                  <span className="text-slate-400">
-                    Liquidado: <span className="font-medium text-emerald-300">
+                  <span className="text-fg-500">
+                    Liquidado: <span className="font-medium text-ok-400">
                       {volumes.settledCents != null ? fmtBRL(volumes.settledCents) : '—'}
                     </span>
                   </span>
-                  <span className="text-slate-400">
-                    Pendente: <span className="font-medium text-amber-300">
+                  <span className="text-fg-500">
+                    Pendente: <span className="font-medium text-warn-400">
                       {volumes.outstandingCents != null ? fmtBRL(volumes.outstandingCents) : '—'}
                     </span>
                   </span>

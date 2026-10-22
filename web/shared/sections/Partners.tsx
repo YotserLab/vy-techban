@@ -56,37 +56,37 @@ export function Partners({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-6">
       {canWrite && (
-        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+        <form onSubmit={submit} className="grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
           <Field label="Slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} required />
           <Field label="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           <div className="flex items-end">
-            <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+            <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
               Cadastrar
             </button>
           </div>
         </form>
       )}
       <SearchField value={q} onChange={setQ} label="Buscar parceiros" placeholder="Buscar por nome ou slug" />
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
       <div className="space-y-2">
         {partners.map((p) => (
-          <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+          <div key={p.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
             <div>
               <span className="font-medium">{p.name}</span>
-              <span className="ml-3 font-mono text-xs text-slate-500">{p.slug}</span>
-              <span className="ml-3 rounded bg-slate-800 px-2 py-0.5 text-xs">{p.status}</span>
-              <span className="ml-3 text-xs text-slate-500">{new Date(p.createdAt).toLocaleDateString('pt-BR')}</span>
+              <span className="ml-3 font-mono text-xs text-fg-600">{p.slug}</span>
+              <span className="ml-3 rounded bg-ink-800 px-2 py-0.5 text-xs">{p.status}</span>
+              <span className="ml-3 text-xs text-fg-600">{new Date(p.createdAt).toLocaleDateString('pt-BR')}</span>
             </div>
             {canWrite && (
               <button onClick={cycleStatus(p)}
-                className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-400 hover:bg-slate-800">
+                className="rounded border border-ink-600 px-2 py-1 text-xs text-fg-500 hover:bg-ink-800">
                 → {nextPartnerStatus[p.status] ?? 'active'}
               </button>
             )}
           </div>
         ))}
         {partners.length === 0 && (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-fg-600">
             {debouncedQ ? `Nenhum resultado para '${debouncedQ}'` : 'Nenhum partner neste provider.'}
           </p>
         )}

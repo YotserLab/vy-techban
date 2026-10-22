@@ -267,3 +267,29 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   serviu de validação intermediária na :18088).
 - Disco voltou a encher durante o recreate — `docker builder prune`
   liberou ~1.8G de build cache.
+
+## 2026-10-22 — Restyle visual "ops console" nos 3 frontends
+
+- Frontend estava com o visual genérico portado do monólito (slate-950 +
+  cyan/emerald, cards iguais). Novo design system com identidade fintech:
+  - tokens Tailwind v4 em `shared/styles/main.css`: paleta `ink-*`
+    (#0B0E14→#2E3750), `fg-*` para texto, acento âmbar `acc-*` (#F0A840),
+    status `ok/bad/info/warn`; Inter para UI + JetBrains Mono para
+    valores/ids (persona "ledger").
+  - `shared/components/AppShell.tsx`: sidebar fixa com grupos de nav,
+    ícones lucide-react, topbar com tenant + usuário; usado pelos 3 apps.
+  - Login dividido: painel de marca com stream animado de lançamentos do
+    ledger (`.ledger-stream`, respeita prefers-reduced-motion) + form.
+  - Componentes compartilhados restilizados (StatCard mono, DataTable
+    densa, StatusBadge com dot, Field/SearchField, ModuleCard,
+    StatusWidget, InviteAccept); todas as 13 sections migradas de
+    slate/emerald para a paleta nova (script de replace, 223 linhas).
+  - Hexes do canvas do LiveMap harmonizados com a paleta.
+- Verificado no navegador real via vy-browser-mcp: sidebar renderizada
+  autenticada em `192.168.7.15:18087` (sessão persistida do login
+  anterior). Causa do "não mudou": abas antigas com bundle cacheado —
+  hash novo + reload resolve; usuário precisa de Ctrl+F5 nas abas velhas.
+- `npx tsc -b`, 3 vite builds, vitest 2/2 e eslint verdes; teste do App
+  atualizado para o novo chrome (texto do login e e-mail do usuário).
+- Skill `anthropics/skills@frontend-design` instalada e usada como
+  guia de direção de arte.

@@ -78,25 +78,25 @@ function RefsCatalog({ canWrite }: { canWrite: boolean }) {
   return (
     <section>
       <h2 className="text-lg font-medium">Catálogo de referências</h2>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mt-1 text-sm text-fg-500">
         Tabelas de apoio usadas por pagamentos e cadastros (bandeiras, arranjos, bancos, adquirentes e MCCs).
       </p>
-      <div className="mt-4 flex gap-2 border-b border-slate-800">
+      <div className="mt-4 flex gap-2 border-b border-ink-700">
         {refKinds.map((k) => (
           <button key={k.kind} onClick={() => setKind(k.kind)}
             className={`px-3 py-2 text-sm font-medium transition ${
               kind === k.kind
-                ? 'border-b-2 border-emerald-500 text-emerald-400'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'border-b-2 border-ok-400 text-ok-400'
+                : 'text-fg-500 hover:text-fg-100'
             }`}>
             {k.label}
           </button>
         ))}
       </div>
-      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+      {error && <p className="mt-3 text-sm text-bad-400">{error}</p>}
       {canWrite && (
         <form onSubmit={create}
-          className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Código" value={form.code}
             onChange={(e) => setForm({ ...form, code: e.target.value })} required />
           <Field label="Nome" value={form.name}
@@ -104,7 +104,7 @@ function RefsCatalog({ canWrite }: { canWrite: boolean }) {
           <Field label="Meta (JSON, opcional)" value={form.meta}
             onChange={(e) => setForm({ ...form, meta: e.target.value })} />
           <div className="flex items-end">
-            <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Adicionar</button>
+            <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Adicionar</button>
           </div>
         </form>
       )}
@@ -113,15 +113,15 @@ function RefsCatalog({ canWrite }: { canWrite: boolean }) {
           rows={items.map((r) => [
             <span className="font-mono text-xs">{r.code}</span>,
             r.name,
-            <span className="font-mono text-xs text-slate-400">{metaText(r.meta)}</span>,
-            <span className={`rounded px-2 py-0.5 text-xs ${r.active ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+            <span className="font-mono text-xs text-fg-500">{metaText(r.meta)}</span>,
+            <span className={`rounded px-2 py-0.5 text-xs ${r.active ? 'bg-ok-400/10 text-ok-400' : 'bg-ink-800 text-fg-500'}`}>
               {r.active ? 'ativo' : 'inativo'}
             </span>,
             r.createdAt?.slice(0, 16) ?? '—',
             ...(canWrite
               ? [
                   <button onClick={toggle(r)}
-                    className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                    className="rounded border border-ink-600 px-2 py-1 text-xs text-fg-300 hover:bg-ink-800">
                     {r.active ? 'Desativar' : 'Ativar'}
                   </button>,
                 ]
@@ -181,13 +181,13 @@ function MaintenanceSection({ canWrite }: { canWrite: boolean }) {
   return (
     <section>
       <h2 className="text-lg font-medium">Janelas de manutenção</h2>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mt-1 text-sm text-fg-500">
         Janelas programadas são exibidas no status da plataforma enquanto estiverem ativas.
       </p>
-      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+      {error && <p className="mt-3 text-sm text-bad-400">{error}</p>}
       {canWrite && (
         <form onSubmit={create}
-          className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Título" value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })} required />
           <Field label="Início" type="datetime-local" value={form.startsAt}
@@ -195,7 +195,7 @@ function MaintenanceSection({ canWrite }: { canWrite: boolean }) {
           <Field label="Fim" type="datetime-local" value={form.endsAt}
             onChange={(e) => setForm({ ...form, endsAt: e.target.value })} required />
           <div className="flex items-end">
-            <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Agendar</button>
+            <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Agendar</button>
           </div>
         </form>
       )}
@@ -212,7 +212,7 @@ function MaintenanceSection({ canWrite }: { canWrite: boolean }) {
                   w.status !== 'closed'
                     ? (
                         <button onClick={close(w.id)}
-                          className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800">
+                          className="rounded border border-ink-600 px-2 py-1 text-xs text-fg-300 hover:bg-ink-800">
                           Encerrar
                         </button>
                       )
@@ -256,18 +256,18 @@ export function Settings({ canWrite }: { canWrite: boolean }) {
   return (
     <div className="space-y-8">
       <div className="space-y-6">
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-fg-500">
           Configurações do provider: marca, white-label e parâmetros de localidade. Cada alteração é versionada e auditada.
         </p>
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-bad-400">{error}</p>}
         {canWrite && (
           <form onSubmit={submit}
-            className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-3">
+            className="grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
             <Select label="Chave" value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value })}
               options={settingKeys.map((k) => ({ value: k, label: k }))} />
             <Field label="Valor" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required />
             <div className="flex items-end">
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Salvar</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Salvar</button>
             </div>
           </form>
         )}

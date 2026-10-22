@@ -14,13 +14,18 @@ function formatUptime(seconds?: number): string {
 }
 
 const dbChip = (db?: string) => {
-  const style = db === 'up'
-    ? 'bg-emerald-900/60 text-emerald-300'
-    : db === 'down'
-      ? 'bg-red-900/60 text-red-300'
-      : 'bg-slate-800 text-slate-400'
+  const style = db === 'up' ? 'text-ok-400' : db === 'down' ? 'text-bad-400' : 'text-fg-500'
   const label = db === 'up' ? 'online' : db === 'down' ? 'offline' : 'não configurado'
-  return <span className={`rounded px-2 py-0.5 text-xs ${style}`}>{label}</span>
+  return <span className={`font-mono text-xs ${style}`}>{label}</span>
+}
+
+function Item({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[13px] text-fg-500">{label}</span>
+      {children}
+    </div>
+  )
 }
 
 export function StatusWidget() {
@@ -37,40 +42,33 @@ export function StatusWidget() {
 
   return (
     <section>
-      <h2 className="text-lg font-medium">Status da plataforma</h2>
-      <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+      <h2 className="text-base font-semibold tracking-tight">Status da plataforma</h2>
+      <div className="mt-3 rounded-xl border border-ink-700 bg-ink-900 p-5">
         {failed ? (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-fg-500">
             Não foi possível consultar o status da plataforma agora. Tente novamente em instantes.
           </p>
         ) : !status ? (
-          <p className="text-sm text-slate-500">Consultando status…</p>
+          <p className="text-sm text-fg-600">Consultando status…</p>
         ) : (
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Serviço</span>
+            <Item label="Serviço">
               <StatusBadge status={status.status === 'ok' ? 'operational' : 'degraded'} />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Banco de dados</span>
-              {dbChip(status.db)}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Uptime</span>
-              <span className="font-medium">{formatUptime(status.uptime_seconds)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Módulos</span>
-              <span className="font-medium">{status.modules ?? '—'}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Versão</span>
-              <span className="font-mono text-xs">{status.version ?? '—'}</span>
-            </div>
+            </Item>
+            <Item label="Banco de dados">{dbChip(status.db)}</Item>
+            <Item label="Uptime">
+              <span className="font-mono text-[13px] text-fg-100">{formatUptime(status.uptime_seconds)}</span>
+            </Item>
+            <Item label="Módulos">
+              <span className="font-mono text-[13px] text-fg-100">{status.modules ?? '—'}</span>
+            </Item>
+            <Item label="Versão">
+              <span className="font-mono text-xs text-fg-300">{status.version ?? '—'}</span>
+            </Item>
           </div>
         )}
         {status?.maintenance?.active && (
-          <p className="mt-3 rounded-lg border border-amber-800 bg-amber-950/40 px-3 py-2 text-sm text-amber-300">
+          <p className="mt-3 rounded-lg border border-warn-400/30 bg-warn-400/10 px-3 py-2 text-sm text-warn-400">
             Manutenção em andamento: {(status.maintenance.windows ?? []).map((w) => w.title).join(' · ') || 'janela ativa'}
           </p>
         )}

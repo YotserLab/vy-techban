@@ -58,7 +58,7 @@ export function Portal({ canApprove }: { canApprove: boolean }) {
 
   return (
     <div className="space-y-8">
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-bad-400">{error}</p>}
 
       <section className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Clientes na carteira" value={portfolio.length} />
@@ -78,23 +78,23 @@ export function Portal({ canApprove }: { canApprove: boolean }) {
       <section>
         <h2 className="text-lg font-medium">Campanhas de taxas</h2>
         <form onSubmit={createCampaign}
-          className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-5 sm:grid-cols-4">
+          className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
           <Field label="Nome" value={campForm.name} onChange={(e) => setCampForm({ ...campForm, name: e.target.value })} required />
           <Field label="Taxa mín. (bps)" type="number" value={campForm.minBps}
             onChange={(e) => setCampForm({ ...campForm, minBps: Number(e.target.value) })} />
           <Field label="Taxa máx. (bps)" type="number" value={campForm.maxBps}
             onChange={(e) => setCampForm({ ...campForm, maxBps: Number(e.target.value) })} />
           <div className="flex items-end">
-            <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">Criar</button>
+            <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar</button>
           </div>
         </form>
         <div className="mt-4 space-y-2">
           {campaigns.map((c) => (
-            <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+            <div key={c.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
               <div>
                 <span className="font-medium">{c.name}</span>
-                <span className="ml-3 text-slate-400">{(c.minBps / 100).toFixed(2)}% – {(c.maxBps / 100).toFixed(2)}%</span>
-                <span className={`ml-3 rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-emerald-900 text-emerald-300' : 'bg-amber-900 text-amber-300'}`}>
+                <span className="ml-3 text-fg-500">{(c.minBps / 100).toFixed(2)}% – {(c.maxBps / 100).toFixed(2)}%</span>
+                <span className={`ml-3 rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-ok-400/10 text-ok-400' : 'bg-warn-400/10 text-warn-400'}`}>
                   {c.status}
                 </span>
               </div>
@@ -104,37 +104,37 @@ export function Portal({ canApprove }: { canApprove: boolean }) {
                     await api(`/api/v1/campaigns/${c.id}/approve`, { method: 'POST' })
                     await load()
                   } catch (err) { setError(err instanceof Error ? err.message : 'Erro') }
-                }} className="rounded bg-emerald-700 px-3 py-1 text-xs text-white">Aprovar</button>
+                }} className="rounded bg-acc-500 px-3 py-1 text-xs text-ink-950">Aprovar</button>
               )}
             </div>
           ))}
-          {campaigns.length === 0 && <p className="text-sm text-slate-500">Nenhuma campanha.</p>}
+          {campaigns.length === 0 && <p className="text-sm text-fg-600">Nenhuma campanha.</p>}
         </div>
       </section>
 
       <section>
         <h2 className="text-lg font-medium">Equipamentos</h2>
         {assetsUnavailable ? (
-          <p className="mt-4 text-sm text-slate-500">Lista de equipamentos indisponível para este perfil.</p>
+          <p className="mt-4 text-sm text-fg-600">Lista de equipamentos indisponível para este perfil.</p>
         ) : (
           <div className="mt-4 space-y-2">
             {assets.map((a) => (
-              <div key={a.id} className="flex items-center justify-between rounded-lg border border-slate-800 px-4 py-3 text-sm">
+              <div key={a.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
                 <div>
                   <span className="font-medium uppercase">{a.kind}</span>
-                  <span className="ml-3 font-mono text-slate-400">{a.serial}</span>
-                  {a.model && <span className="ml-3 text-slate-500">{a.model}</span>}
-                  {a.assignedTo && <span className="ml-3 text-xs text-slate-500">resp. {a.assignedTo}</span>}
+                  <span className="ml-3 font-mono text-fg-500">{a.serial}</span>
+                  {a.model && <span className="ml-3 text-fg-600">{a.model}</span>}
+                  {a.assignedTo && <span className="ml-3 text-xs text-fg-600">resp. {a.assignedTo}</span>}
                 </div>
                 <div className="flex items-center gap-2">
                   {(a.status === 'returned' || a.status === 'retired') && (
-                    <span className="rounded bg-amber-900/60 px-2 py-0.5 text-xs text-amber-300">atenção</span>
+                    <span className="rounded bg-warn-400/10 px-2 py-0.5 text-xs text-warn-400">atenção</span>
                   )}
                   <StatusBadge status={a.status} />
                 </div>
               </div>
             ))}
-            {assets.length === 0 && <p className="text-sm text-slate-500">Nenhum equipamento.</p>}
+            {assets.length === 0 && <p className="text-sm text-fg-600">Nenhum equipamento.</p>}
           </div>
         )}
       </section>
