@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { SessionGate } from '@shared/components/SessionGate'
 import { AppShell, type NavGroup } from '@shared/components/AppShell'
+import { BrandProvider } from '@shared/components/BrandProvider'
 import { Portal, type PortalView } from '@shared/sections/Portal'
 
 const groups: NavGroup[] = [
@@ -39,17 +40,19 @@ export function App() {
   return (
     <SessionGate>
       {({ user, logout, hasScope }) => (
-        <AppShell
-          channel="Portal do parceiro"
-          groups={groups}
-          active={view}
-          onNavigate={(id) => setView(id as PortalView)}
-          tenant={user.providerId}
-          userEmail={user.email}
-          onLogout={logout}
-        >
-          <Portal canApprove={hasScope('commercial:approve')} view={view} onNavigate={setView} />
-        </AppShell>
+        <BrandProvider>
+          <AppShell
+            channel="Portal do parceiro"
+            groups={groups}
+            active={view}
+            onNavigate={(id) => setView(id as PortalView)}
+            tenant={user.providerId}
+            userEmail={user.email}
+            onLogout={logout}
+          >
+            <Portal canApprove={hasScope('commercial:approve')} view={view} onNavigate={setView} />
+          </AppShell>
+        </BrandProvider>
       )}
     </SessionGate>
   )

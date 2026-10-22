@@ -397,3 +397,27 @@ verificada contra os routers Go antes de codar:
   ({refs} não {items}; meta como string). Users e Directory OK.
 - App passa canApprove p/ CRM. tsc/eslint/vitest/build verdes;
   validado no navegador (kanban + overview reais).
+
+## 2026-10-22 (cont.) — White-label de verdade: branding runtime + editor
+
+- A marca cadastrada no whitelabel-service não era aplicada em lugar
+  nenhum — virou sistema completo (2 agentes):
+- **Runtime** (`shared/lib/brand.ts` + `BrandProvider`): após login,
+  GET /settings carrega brand.*/whitelabel.*/locale.* do tenant e
+  aplica `applyBrand` — sobrescreve as CSS vars `--color-acc-*` via
+  color-mix derivado (400=primary, 300/500=hover claro/escuro,
+  950=surface tint), secondary→info-*, document.title="Marca — Canal",
+  favicon injetado, resetBrand() no unmount. 403 sem settings:read →
+  tema padrão silencioso.
+- **AppShell**: logoUrl substitui monograma VY, tenant chip mostra
+  brand.name, tagline no rodapé da sidebar.
+- **Editor** (`shared/sections/Branding.tsx`, nova aba "Marca &
+  Domínio" no backoffice): identidade brand.*+whitelabel.* com color
+  pickers, preview ao vivo (mini-app com inline styles do draft),
+  localidade, refs kind=brand (criar/toggle), histórico versionado
+  (?key= por chave, merge+sort — o endpoint exige key), suporte.
+  Salva só campos alterados, por bloco.
+- Backoffice App.tsx: BrandProvider envolvendo AppShell + nav item.
+- **Validado ao vivo**: POST 4 settings (Aurora Pay, #7c5cff, #3dd68c,
+  tagline) → reload → título "Aurora Pay — Backoffice", editor carrega
+  valores reais. Salvamento por versão (auditado) no backend.

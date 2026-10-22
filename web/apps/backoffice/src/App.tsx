@@ -12,6 +12,7 @@ import {
   Boxes,
   Settings as SettingsIcon,
   ScrollText,
+  Palette,
 } from 'lucide-react'
 import {
   api,
@@ -30,6 +31,7 @@ import {
 import { Login } from '@shared/components/Login'
 import { InviteAccept } from '@shared/components/InviteAccept'
 import { AppShell, type NavGroup } from '@shared/components/AppShell'
+import { BrandProvider } from '@shared/components/BrandProvider'
 import { StatCard } from '@shared/components/StatCard'
 import { ModuleCard } from '@shared/components/ModuleCard'
 import { StatusWidget } from '@shared/components/StatusWidget'
@@ -44,6 +46,7 @@ import { Operations } from '@shared/sections/Operations'
 import { Settings } from '@shared/sections/Settings'
 import { Products } from '@shared/sections/Products'
 import { CRM } from '@shared/sections/CRM'
+import { Branding } from '@shared/sections/Branding'
 
 type ModuleInfo = {
   id: string
@@ -52,7 +55,7 @@ type ModuleInfo = {
   description?: string
 }
 
-type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'livemap'
+type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'branding' | 'livemap'
 
 // Visão geral: não existe /api/v1/backoffice/metrics — cada card conta
 // registros via endpoint real de lista. Falhas individuais (404, 403 por
@@ -191,6 +194,7 @@ export function App() {
     {
       title: 'Sistema',
       items: [
+        { id: 'branding', label: 'Marca & Domínio', icon: Palette, hidden: !hasScope('settings:read') },
         { id: 'settings', label: 'Configurações', icon: SettingsIcon, hidden: !hasScope('settings:read') },
         { id: 'audit', label: 'Auditoria', icon: ScrollText, hidden: !hasScope('audit:read') },
       ],
@@ -201,6 +205,7 @@ export function App() {
   const activeTab = visibleTabIds.includes(tab) ? tab : 'overview'
 
   return (
+    <BrandProvider>
     <AppShell
       channel="Backoffice"
       groups={groups}
@@ -249,8 +254,10 @@ export function App() {
       {activeTab === 'finance' && <Finance canWrite={hasScope('payments:write') || hasScope('wallet:write')} />}
       {activeTab === 'operations' && <Operations canWrite={hasScope('assets:write') || hasScope('notifications:write')} />}
       {activeTab === 'settings' && <Settings canWrite={hasScope('settings:write')} />}
+      {activeTab === 'branding' && <Branding canWrite={hasScope('settings:write')} />}
       {activeTab === 'audit' && <Audit />}
       {activeTab === 'livemap' && <LiveMap />}
     </AppShell>
+    </BrandProvider>
   )
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { LogOut } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { useBrand } from './BrandProvider'
 
 export type NavItem = {
   id: string
@@ -36,13 +37,22 @@ export function AppShell({
   onLogout: () => void
   children: ReactNode
 }) {
+  const brand = useBrand()
   return (
     <div className="flex min-h-screen bg-ink-950 text-fg-100">
       <aside className="fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-ink-700 bg-ink-900">
         <div className="flex h-14 items-center gap-2.5 border-b border-ink-700 px-5">
-          <span className="grid size-7 place-items-center rounded-md bg-acc-400 font-mono text-sm font-semibold text-ink-950">
-            VY
-          </span>
+          {brand.logoUrl ? (
+            <img
+              src={brand.logoUrl}
+              alt={brand.name ?? ''}
+              className="h-8 w-auto max-w-24 object-contain"
+            />
+          ) : (
+            <span className="grid size-7 place-items-center rounded-md bg-acc-400 font-mono text-sm font-semibold text-ink-950">
+              VY
+            </span>
+          )}
           <div className="leading-tight">
             <p className="text-sm font-semibold tracking-tight">TechBan</p>
             <p className="text-[11px] text-fg-500">{channel}</p>
@@ -84,6 +94,7 @@ export function AppShell({
           ))}
         </nav>
         <div className="border-t border-ink-700 px-5 py-3 font-mono text-[10px] text-fg-600">
+          {brand.tagline && <p className="mb-1 text-fg-500">{brand.tagline}</p>}
           vy-techban-ms · sandbox
         </div>
       </aside>
@@ -91,9 +102,9 @@ export function AppShell({
       <div className="ml-60 flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-ink-700 bg-ink-950/80 px-6 backdrop-blur">
           <div className="flex items-center gap-3">
-            {tenant && (
+            {(brand.name || tenant) && (
               <span className="rounded-md border border-ink-600 bg-ink-850 px-2 py-1 font-mono text-xs text-fg-300">
-                {tenant}
+                {brand.name ?? tenant}
               </span>
             )}
           </div>
