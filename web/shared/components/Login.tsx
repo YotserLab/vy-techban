@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, setToken } from '../lib/api'
+import { api, setToken } from '@shared/lib/api'
 
 const demoProfiles = [
   { label: 'Administrador', email: 'admin@vy.local' },

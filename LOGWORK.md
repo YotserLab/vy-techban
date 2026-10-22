@@ -244,3 +244,26 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   falha se endpoints críticos de sessão quebrarem; endpoints de canal
   ausentes viram WARN. Fecha a lacuna de validação que deixou passar o
   bug de logout por 404 — "a app abre" agora é verificável, não assumido.
+
+## 2026-10-22 — Split da SPA em 3 frontends + fix de acesso
+
+- **Causa raiz do "simulador não abre":** o navegador do usuário roda em
+  outra máquina da LAN — `localhost:18087` apontava para o PC dele, não
+  para o host dos containers (`192.168.7.15`). URL correta:
+  `http://192.168.7.15:18087`. Nenhum bug de aplicação.
+- **Split dos frontends (ADR-007):** `web/` virou monorepo leve —
+  `web/shared/` (lib, components, sections, styles) + `web/apps/
+  {backoffice,portal,superapp}` com entry/config próprios; alias
+  `@shared`; build combinado em `dist` (`/` backoffice, `/portal/`,
+  `/app/`). Backoffice perdeu as abas Portal/Superapp.
+- `SessionGate` extraído para `shared/components` — ciclo de sessão
+  (restore, invite, login, logout) compartilhado pelos 3 canais.
+- `spaHandler` do gateway: fallback por ancestral mais próximo
+  (`/app/x` → `/app/index.html`) em vez de sempre `/index.html`.
+- Validado no ar: `/`, `/portal/`, `/app/` e deep link `/app/x` → 200
+  em `192.168.7.15:18087`; login + `/me` 200; `npm run build` (tsc +
+  3 vite builds), `npm test`, eslint e `go vet` verdes.
+- gateway-v11 recriado na :18087 (v9 morreu após stop tardio; v10
+  serviu de validação intermediária na :18088).
+- Disco voltou a encher durante o recreate — `docker builder prune`
+  liberou ~1.8G de build cache.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, getToken, type AuditEvent } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field } from '../components/Field'
+import { api, getToken, type AuditEvent } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field } from '@shared/components/Field'
 
 export function Audit() {
   const [events, setEvents] = useState<AuditEvent[]>([])

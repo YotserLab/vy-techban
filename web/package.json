@@ -1,12 +1,14 @@
 {
   "name": "vy-techban-web",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:demo": "vite --mode demo --port 13710 --strictPort",
-    "build": "tsc -b && vite build",
+    "dev": "vite apps/backoffice",
+    "dev:backoffice": "vite apps/backoffice",
+    "dev:portal": "vite apps/portal",
+    "dev:superapp": "vite apps/superapp",
+    "build": "tsc -b && vite build apps/backoffice && vite build apps/portal && vite build apps/superapp",
     "lint": "eslint . --ext ts,tsx --max-warnings=0",
     "test": "vitest run --environment=jsdom --config=vitest.config.ts",
     "test:watch": "vitest --environment=jsdom --config=vitest.config.ts"

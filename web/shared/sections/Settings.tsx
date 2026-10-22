@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type MaintenanceWindow, type Ref, type Setting } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field, Select } from '../components/Field'
+import { api, type MaintenanceWindow, type Ref, type Setting } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field, Select } from '@shared/components/Field'
 
 const settingKeys = [
   'brand.name', 'brand.logo_url', 'brand.primary_color', 'brand.secondary_color', 'brand.domain',

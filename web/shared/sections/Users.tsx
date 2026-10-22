@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type User, type UserInvite } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field, Select } from '../components/Field'
-import { SearchField } from '../components/SearchField'
-import { useDebouncedValue } from '../lib/useDebouncedValue'
-import { roleLabels } from '../lib/roles'
+import { api, type User, type UserInvite } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field, Select } from '@shared/components/Field'
+import { SearchField } from '@shared/components/SearchField'
+import { useDebouncedValue } from '@shared/lib/useDebouncedValue'
+import { roleLabels } from '@shared/lib/roles'
 
 const inviteStatusLabels: Record<string, string> = {
   pending: 'Pendente',

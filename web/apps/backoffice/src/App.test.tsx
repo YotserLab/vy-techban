@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest'
 import { App } from './App'
-import { setToken } from './lib/api'
+import { setToken } from '@shared/lib/api'
 
 const mockModules = [
   { id: 'core', label: 'TechBan Core', status: 'implemented', path: '/api/v1/platform/modules/core' },

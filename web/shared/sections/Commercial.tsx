@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Proposal, type Representative, type Tariff, type AuthorizedLink } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field, Select } from '../components/Field'
+import { api, type Proposal, type Representative, type Tariff, type AuthorizedLink } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field, Select } from '@shared/components/Field'
 
 export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApprove: boolean }) {
   const [reps, setReps] = useState<Representative[]>([])

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, type PublicInvite } from '../lib/api'
-import { roleLabels } from '../lib/roles'
+import { api, ApiError, type PublicInvite } from '@shared/lib/api'
+import { roleLabels } from '@shared/lib/roles'
 
 const invalidInviteMessage = 'Este convite é inválido, expirou ou foi revogado.'
 

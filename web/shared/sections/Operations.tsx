@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Asset, type NotificationItem, type Terminal } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field, Select } from '../components/Field'
+import { api, type Asset, type NotificationItem, type Terminal } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field, Select } from '@shared/components/Field'
 
 const assetStatuses = ['stock', 'assigned', 'active', 'returned', 'retired']
 const terminalCapabilities = ['card', 'contactless', 'pix', 'qr']

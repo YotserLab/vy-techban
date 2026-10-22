@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Lead, type RegionalStats } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field, Select } from '../components/Field'
+import { api, type Lead, type RegionalStats } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field, Select } from '@shared/components/Field'
 
 const stageOrder = ['prospect', 'contacted', 'proposal', 'negotiation', 'won']
 const allStages = [...stageOrder, 'lost']

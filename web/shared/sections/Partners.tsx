@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Partner } from '../lib/api'
-import { Field } from '../components/Field'
-import { SearchField } from '../components/SearchField'
-import { useDebouncedValue } from '../lib/useDebouncedValue'
+import { api, type Partner } from '@shared/lib/api'
+import { Field } from '@shared/components/Field'
+import { SearchField } from '@shared/components/SearchField'
+import { useDebouncedValue } from '@shared/lib/useDebouncedValue'
 
 const nextPartnerStatus: Record<string, string> = {
   active: 'suspended',

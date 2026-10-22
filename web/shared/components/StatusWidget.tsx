@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type PlatformStatus } from '../lib/api'
+import { api, type PlatformStatus } from '@shared/lib/api'
 import { StatusBadge } from './StatusBadge'
 
 function formatUptime(seconds?: number): string {

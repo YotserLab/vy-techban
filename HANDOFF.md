@@ -25,12 +25,19 @@ e `docs/ARCHITECTURE.md`.
 - **Fase E (canais/integração):** CONCLUÍDA — `ResilientClient`
   (breaker+retry+métricas) em todos os clientes internos; ledger
   idempotente por `payment_id` (`0003_wallet.sql`); WebSocket
-  `/api/v1/realtime?token=` com fan-out NATS por tenant; SPA portada em
-  `web/` servida pelo gateway via `WEB_DIR` (mesma origem); dashboard
-  `vyms-overview` no Grafana. Backlog honesto: ~10 endpoints de canal
-  sem serviço (seções renderizam vazio) — ver ROADMAP.
+  `/api/v1/realtime?token=` com fan-out NATS por tenant; **3 frontends
+  separados** (ADR-007): `web/apps/{backoffice,portal,superapp}` +
+  `web/shared/`, servidos pelo gateway em `/`, `/portal/`, `/app/`;
+  canvas "Malha ao vivo" no backoffice; dashboard `vyms-overview` no
+  Grafana. Backlog honesto: ~10 endpoints de canal sem serviço
+  (seções renderizam vazio) — ver ROADMAP.
+- **Acesso externo:** o navegador do usuário está em outra máquina da
+  LAN — usar `http://192.168.7.15:18087` (não `localhost`). Gateway de
+  referência atual: `gateway-v11` (manual, rede `deploy_default`,
+  `WEB_DIR=/web` bind-mount de `web/dist`).
 - **Commits:** `f9680dd` fundação+slice, `dc78ab4` person, `9220ac5`
-  commercial, `99d84d0` fase C restante+D.
+  commercial, `99d84d0` fase C restante+D, `0447576` fase E,
+  `95a3abc` LiveMap, `708f094`+`b560468` fixes SPA.
 
 ## Ambiente validado (workaround de sandbox)
 

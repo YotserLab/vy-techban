@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, getToken } from '../lib/api'
+import { api, getToken } from '@shared/lib/api'
 
 // Live topology map: real node status from /platform/status, real domain
 // events animated over the bus via /realtime, plus a flow emulator to
@@ -203,7 +203,11 @@ export function LiveMap() {
     const y = (e.clientY - rect.top) * (e.currentTarget.height / rect.height)
     const hit = NODES.find((n) => Math.hypot(n.x - x, n.y - y) < NODE_R)
     if (hit && !['gateway', 'nats', 'postgres'].includes(hit.id)) {
-      dead.current.has(hit.id) ? dead.current.delete(hit.id) : dead.current.add(hit.id)
+      if (dead.current.has(hit.id)) {
+        dead.current.delete(hit.id)
+      } else {
+        dead.current.add(hit.id)
+      }
       setHover((h) => (h === hit.id ? h : hit.id)) // force redraw frame info
     }
   }, [])

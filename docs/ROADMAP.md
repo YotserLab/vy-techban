@@ -111,6 +111,14 @@ mesma transação; relay publica no JetStream.
       o crédito do settlement com segurança.
 - [x] Dashboard Grafana `vyms-overview` provisionado (breakers,
       chamadas internas, Go runtime).
+- [x] Split da SPA em 3 frontends (ADR-007): `web/apps/{backoffice,
+      portal,superapp}` compartilhando `web/shared/` via alias `@shared`;
+      builds separados, deploy combinado no `dist` servido pelo gateway
+      (`/` backoffice, `/portal/`, `/app/`); `SessionGate` concentra o
+      ciclo de sessão comum.
+- [x] Canvas "Malha ao vivo" no backoffice: topologia real + status via
+      `/api/v1/platform/status`, eventos NATS animados via WebSocket,
+      emulador de fluxos e toggle de falha por nó (ensaio da Fase F).
 
 ## Fase F — Kubernetes + Chaos Engineering
 
@@ -141,6 +149,5 @@ mesma transação; relay publica no JetStream.
 ## Decisões abertas
 
 - gRPC interno (ADR-006).
-- Split da SPA em 3 frontends ou SPA única com abas (igual ao monólito).
 - Sessões: banco `authn` vs cache Redis (avaliar quando houver carga).
 - Contract testing entre serviços (OpenAPI diff ou Pact).

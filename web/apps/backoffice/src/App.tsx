@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, getToken, setToken, type Metrics, type User } from './lib/api'
-import { Login } from './components/Login'
-import { InviteAccept } from './components/InviteAccept'
-import { StatCard } from './components/StatCard'
-import { ModuleCard } from './components/ModuleCard'
-import { StatusBadge } from './components/StatusBadge'
-import { StatusWidget } from './components/StatusWidget'
-import { Directory } from './sections/Directory'
-import { Partners } from './sections/Partners'
-import { Users } from './sections/Users'
-import { Audit } from './sections/Audit'
-import { LiveMap } from './sections/LiveMap'
-import { Commercial } from './sections/Commercial'
-import { Finance } from './sections/Finance'
-import { Operations } from './sections/Operations'
-import { Settings } from './sections/Settings'
-import { Portal } from './sections/Portal'
-import { Superapp } from './sections/Superapp'
-import { Products } from './sections/Products'
-import { CRM } from './sections/CRM'
+import { api, getToken, setToken, type Metrics, type User } from '@shared/lib/api'
+import { Login } from '@shared/components/Login'
+import { InviteAccept } from '@shared/components/InviteAccept'
+import { StatCard } from '@shared/components/StatCard'
+import { ModuleCard } from '@shared/components/ModuleCard'
+import { StatusBadge } from '@shared/components/StatusBadge'
+import { StatusWidget } from '@shared/components/StatusWidget'
+import { Directory } from '@shared/sections/Directory'
+import { Partners } from '@shared/sections/Partners'
+import { Users } from '@shared/sections/Users'
+import { Audit } from '@shared/sections/Audit'
+import { LiveMap } from '@shared/sections/LiveMap'
+import { Commercial } from '@shared/sections/Commercial'
+import { Finance } from '@shared/sections/Finance'
+import { Operations } from '@shared/sections/Operations'
+import { Settings } from '@shared/sections/Settings'
+import { Products } from '@shared/sections/Products'
+import { CRM } from '@shared/sections/CRM'
 
 type ModuleInfo = {
   id: string
@@ -27,7 +25,7 @@ type ModuleInfo = {
   description?: string
 }
 
-type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'portal' | 'superapp' | 'livemap'
+type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'livemap'
 
 const tabs: { id: Tab; label: string; scope?: string }[] = [
   { id: 'overview', label: 'Visão geral' },
@@ -41,8 +39,6 @@ const tabs: { id: Tab; label: string; scope?: string }[] = [
   { id: 'finance', label: 'Financeiro', scope: 'payments:read' },
   { id: 'operations', label: 'Operações', scope: 'assets:read' },
   { id: 'settings', label: 'Configurações', scope: 'settings:read' },
-  { id: 'portal', label: 'Portal', scope: 'portal:read' },
-  { id: 'superapp', label: 'Superapp', scope: 'catalog:read' },
   { id: 'audit', label: 'Auditoria', scope: 'audit:read' },
 ]
 
@@ -178,8 +174,6 @@ export function App() {
           {activeTab === 'finance' && <Finance canWrite={hasScope('payments:write') || hasScope('wallet:write')} />}
           {activeTab === 'operations' && <Operations canWrite={hasScope('assets:write') || hasScope('notifications:write')} />}
           {activeTab === 'settings' && <Settings canWrite={hasScope('settings:write')} />}
-          {activeTab === 'portal' && <Portal canApprove={hasScope('commercial:approve')} />}
-          {activeTab === 'superapp' && <Superapp canWrite={hasScope('wallet:write') || hasScope('support:write')} />}
           {activeTab === 'audit' && <Audit />}
           {activeTab === 'livemap' && <LiveMap />}
         </main>

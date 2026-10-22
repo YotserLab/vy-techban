@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Asset, type Campaign, type PortfolioEntry } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { StatCard } from '../components/StatCard'
-import { StatusBadge } from '../components/StatusBadge'
-import { Field } from '../components/Field'
+import { api, type Asset, type Campaign, type PortfolioEntry } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { StatCard } from '@shared/components/StatCard'
+import { StatusBadge } from '@shared/components/StatusBadge'
+import { Field } from '@shared/components/Field'
 
 const fmtBRL = (cents: number) =>
   (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Person } from '../lib/api'
-import { DataTable } from '../components/DataTable'
-import { Field, Select } from '../components/Field'
-import { SearchField } from '../components/SearchField'
-import { useDebouncedValue } from '../lib/useDebouncedValue'
+import { api, type Person } from '@shared/lib/api'
+import { DataTable } from '@shared/components/DataTable'
+import { Field, Select } from '@shared/components/Field'
+import { SearchField } from '@shared/components/SearchField'
+import { useDebouncedValue } from '@shared/lib/useDebouncedValue'
 
 export function Directory({ canWrite }: { canWrite: boolean }) {
   const [persons, setPersons] = useState<Person[]>([])

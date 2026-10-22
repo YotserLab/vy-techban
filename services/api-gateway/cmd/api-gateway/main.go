@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
@@ -112,8 +113,10 @@ func run() error {
 	return platform.RunHTTP(ctx, addr, mux, log)
 }
 
-// spaHandler serves a built frontend: real files when they exist,
-// index.html otherwise (client-side routing).
+// spaHandler serves the built channel frontends: real files when they
+// exist; otherwise the closest ancestor index.html (so /portal/x falls
+// back to /portal/index.html, /app/x to /app/index.html, and anything
+// else to the backoffice /index.html).
 func spaHandler(dir string) http.Handler {
 	fs := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,8 +126,19 @@ func spaHandler(dir string) http.Handler {
 			return
 		}
 		if _, err := os.Stat(dir + path); err != nil {
-			r.URL.Path = "/"
+			r.URL.Path = spaFallback(dir, path)
 		}
 		fs.ServeHTTP(w, r)
 	})
+}
+
+// spaFallback finds the deepest ancestor directory holding an
+// index.html, so each channel app handles its own client-side routes.
+func spaFallback(dir, path string) string {
+	for p := path; p != "/" && p != "."; p = filepath.Dir(p) {
+		if _, err := os.Stat(filepath.Join(dir, p, "index.html")); err == nil {
+			return p + "/"
+		}
+	}
+	return "/"
 }
