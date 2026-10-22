@@ -63,7 +63,7 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
     }
   }
 
-  const payUrl = (token: string) => `${window.location.origin}/api/v1/pay/${token}`
+  const payUrl = (token: string) => `${window.location.origin}/pay/${token}`
 
   const copyPayLink = async (link: PaymentLink) => {
     try {

@@ -19,7 +19,6 @@ import {
   getToken,
   setToken,
   type Asset,
-  type AuditEvent,
   type Partner,
   type Payment,
   type PaymentLink,
@@ -38,7 +37,7 @@ import { StatusWidget } from '@shared/components/StatusWidget'
 import { Directory } from '@shared/sections/Directory'
 import { Partners } from '@shared/sections/Partners'
 import { Users } from '@shared/sections/Users'
-import { Audit } from '@shared/sections/Audit'
+import { Audit, type AuditEvent } from '@shared/sections/Audit'
 import { LiveMap } from '@shared/sections/LiveMap'
 import { Commercial } from '@shared/sections/Commercial'
 import { Finance } from '@shared/sections/Finance'

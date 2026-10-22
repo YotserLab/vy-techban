@@ -57,7 +57,8 @@ func (s *Store) CreatePayment(ctx context.Context, p *domain.Payment) error {
 func (s *Store) FindByIdempotencyKey(ctx context.Context, providerID, key string) (*domain.Payment, *domain.Capture, error) {
 	var p domain.Payment
 	var c domain.Capture
-	var partnerID, personID, externalID, idemKey, terminalID sql.NullString
+	var partnerID, personID, externalID, idemKey sql.NullString
+	var capID, terminalID, capPaymentID, capChannel, capCreatedAt sql.NullString
 	err := s.db.QueryRowContext(ctx,
 		`SELECT p.id, p.provider_id, p.partner_id, p.person_id, p.method, p.amount_cents,
 		        p.currency, p.status, p.sandbox, p.external_id, p.idempotency_key,
@@ -68,7 +69,7 @@ func (s *Store) FindByIdempotencyKey(ctx context.Context, providerID, key string
 		providerID, key).
 		Scan(&p.ID, &p.ProviderID, &partnerID, &personID, &p.Method, &p.AmountCents,
 			&p.Currency, &p.Status, &p.Sandbox, &externalID, &idemKey, &p.CreatedAt, &p.UpdatedAt,
-			&c.ID, &terminalID, &c.PaymentID, &c.Channel, &c.CreatedAt)
+			&capID, &terminalID, &capPaymentID, &capChannel, &capCreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, domain.ErrNotFound
 	}
@@ -77,10 +78,11 @@ func (s *Store) FindByIdempotencyKey(ctx context.Context, providerID, key string
 	}
 	p.PartnerID, p.PersonID, p.ExternalID, p.IdempotencyKey =
 		partnerID.String, personID.String, externalID.String, idemKey.String
-	c.TerminalID = terminalID.String
-	if c.ID == "" {
+	if !capID.Valid {
 		return &p, nil, nil
 	}
+	c.ID, c.TerminalID, c.PaymentID, c.Channel, c.CreatedAt =
+		capID.String, terminalID.String, capPaymentID.String, capChannel.String, capCreatedAt.String
 	return &p, &c, nil
 }
 

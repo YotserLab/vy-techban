@@ -253,7 +253,7 @@ export function Portal({
 
   const copyCheckoutUrl = async (link: PaymentLink) => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/api/v1/pay/${link.token}`)
+      await navigator.clipboard.writeText(`${window.location.origin}/pay/${link.token}`)
       setCopiedId(link.id)
       setTimeout(() => setCopiedId((cur) => (cur === link.id ? null : cur)), 2000)
     } catch {

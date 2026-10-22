@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, type Ref, type Setting } from '@shared/lib/api'
+import { applyBrand, resetBrand, type BrandConfig } from '@shared/lib/brand'
+import { useBrand } from '@shared/components/BrandProvider'
 import { DataTable } from '@shared/components/DataTable'
 import { Field, Select } from '@shared/components/Field'
 
-// TODO(brand): quando '@shared/lib/brand' (loadBrand/applyBrand/resetBrand)
-// existir, integrar applyBrand(draft) para propagar o preview para o app.
-// Hoje o preview usa apenas estilos inline derivados do rascunho (draft),
-// sem efeitos colaterais no documento.
+// O preview usa estilos inline derivados do rascunho (draft), sem efeitos
+// colaterais no documento. O botão "Aplicar ao app" propaga o rascunho para
+// a interface real via applyBrand (sidebar/topbar mudam na hora); "Reverter"
+// restaura a marca persistida do tenant com resetBrand + applyBrand.
 
 type SettingRow = Setting & { ownerKind?: string; ownerId?: string; updatedBy?: string }
 
@@ -162,6 +164,24 @@ const draftFrom = (settings: SettingRow[]): Draft => {
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback
 
+// Maps the draft fields onto the runtime BrandConfig — same key mapping
+// as brand.ts KEY_MAP, with empty strings normalized to undefined so
+// applyBrand only overrides what the draft actually defines.
+const toBrandConfig = (d: Draft): BrandConfig => ({
+  name: d.name.trim() || undefined,
+  logoUrl: d.logoUrl.trim() || undefined,
+  primaryColor: d.primaryColor.trim() || undefined,
+  secondaryColor: d.secondaryColor.trim() || undefined,
+  domain: d.domain.trim() || undefined,
+  faviconUrl: d.faviconUrl.trim() || undefined,
+  tagline: d.tagline.trim() || undefined,
+  footer: d.footer.trim() || undefined,
+  theme: d.theme || undefined,
+  language: d.language || undefined,
+  currency: d.currency || undefined,
+  timezone: d.timezone || undefined,
+})
+
 function ColorField({
   label,
   value,
@@ -201,6 +221,41 @@ function BrandPreview({ draft }: { draft: Draft }) {
   const [logoOk, setLogoOk] = useState(true)
   useEffect(() => setLogoOk(true), [draft.logoUrl])
 
+  // Marca persistida do tenant (via BrandProvider) — restaurada ao reverter.
+  const tenantBrand = useBrand()
+  // appliedSig holds the JSON signature of the config currently applied to
+  // the document; null means no live preview is active.
+  const [appliedSig, setAppliedSig] = useState<string | null>(null)
+  const draftSig = JSON.stringify(toBrandConfig(draft))
+  const applied = appliedSig !== null
+  const dirty = applied && appliedSig !== draftSig
+
+  const appliedRef = useRef(applied)
+  const tenantBrandRef = useRef(tenantBrand)
+  useEffect(() => {
+    appliedRef.current = applied
+    tenantBrandRef.current = tenantBrand
+  })
+  // Leaving the section with a preview active would leak the draft brand to
+  // the whole channel with no way to revert — restore on unmount.
+  useEffect(() => () => {
+    if (appliedRef.current) {
+      resetBrand()
+      applyBrand(tenantBrandRef.current)
+    }
+  }, [])
+
+  const apply = () => {
+    applyBrand(toBrandConfig(draft))
+    setAppliedSig(draftSig)
+  }
+
+  const revert = () => {
+    resetBrand()
+    applyBrand(tenantBrand)
+    setAppliedSig(null)
+  }
+
   const primary = hexOr(draft.primaryColor, '#f0a840')
   const secondary = hexOr(draft.secondaryColor, '#3dd68c')
   const name = draft.name.trim() || 'Sua Marca'
@@ -212,6 +267,7 @@ function BrandPreview({ draft }: { draft: Draft }) {
         <h2 className="text-lg font-medium">Preview ao vivo</h2>
         <p className="mt-1 text-sm text-fg-500">
           Simulação do portal do parceiro com a identidade do rascunho — atualiza conforme você digita.
+          “Aplicar ao app” propaga as cores para a interface real sem salvar nada.
         </p>
       </div>
       <div className="overflow-hidden rounded-xl border border-ink-700 bg-ink-950 shadow-2xl">
@@ -292,6 +348,28 @@ function BrandPreview({ draft }: { draft: Draft }) {
             </div>
           </div>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={apply}
+          className="rounded-lg bg-acc-400 px-3 py-1.5 text-xs font-medium text-ink-950 transition-colors hover:bg-acc-300">
+          Aplicar ao app
+        </button>
+        {applied && (
+          <button type="button" onClick={revert}
+            className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-fg-300 transition-colors hover:bg-ink-800 hover:text-fg-100">
+            Reverter
+          </button>
+        )}
+        {applied && !dirty && (
+          <span className="rounded-full border border-ok-400/30 bg-ok-400/10 px-2 py-0.5 text-[11px] font-medium text-ok-400">
+            preview ativo
+          </span>
+        )}
+        {applied && dirty && (
+          <span className="rounded-full border border-warn-400/30 bg-warn-400/10 px-2 py-0.5 text-[11px] font-medium text-warn-400">
+            rascunho alterado — aplique novamente
+          </span>
+        )}
       </div>
       <p className="text-xs text-fg-600">
         {draft.tagline.trim() ? `“${draft.tagline.trim()}”` : 'Defina uma tagline em whitelabel.tagline.'}

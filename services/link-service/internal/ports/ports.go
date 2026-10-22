@@ -16,6 +16,7 @@ type Service interface {
 		amountCents int64, currency, description string, maxUses *int64, expiresAt string) (*domain.PaymentLink, error)
 	ListLinks(ctx context.Context, providerID string) ([]domain.PaymentLink, error)
 	RevokeLink(ctx context.Context, providerID, id string) error
+	PreviewLink(ctx context.Context, token string) (*domain.PaymentLink, error)
 	PayByLink(ctx context.Context, token, personID, method, externalID, idemKey string) (*domain.PaymentLink, *domain.PaymentResult, error)
 	ListCharges(ctx context.Context, providerID, linkID string) ([]string, error)
 }

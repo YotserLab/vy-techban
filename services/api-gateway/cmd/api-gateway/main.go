@@ -96,6 +96,9 @@ func run() error {
 	mux.HandleFunc("GET /readyz", health.Readiness)
 	mux.Handle("GET /metrics", platform.Metrics())
 	mux.Handle("/api/", router)
+	// Public checkout page for payment links — served before the SPA
+	// handler so /pay/{token} never falls back to an app index.
+	mux.HandleFunc("GET /pay/", httpapi.Checkout)
 
 	// Optional same-origin SPA: WEB_DIR points at a built frontend
 	// (web/dist). Unknown non-/api paths fall back to index.html so

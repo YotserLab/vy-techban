@@ -64,6 +64,28 @@ func NewRouter(svc ports.Service, jwtSecret string) http.Handler {
 		}))
 
 	// ---- public checkout (no JWT — the token is the credential) ----
+	// Preview lets the public checkout page render amount/description
+	// before the payer commits. Deliberately leaks only display fields.
+	mux.HandleFunc("GET /api/v1/pay/{token}", func(w http.ResponseWriter, r *http.Request) {
+		l, err := svc.PreviewLink(r.Context(), r.PathValue("token"))
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			platform.RespondError(w, http.StatusNotFound, "link invalid or expired")
+		case err != nil:
+			platform.RespondError(w, http.StatusInternalServerError, "failed to load link")
+		default:
+			platform.WriteJSON(w, http.StatusOK, map[string]any{"link": map[string]any{
+				"kind":        l.Kind,
+				"amountCents": l.AmountCents,
+				"currency":    l.Currency,
+				"description": l.Description,
+				"active":      l.Active,
+				"maxUses":     l.MaxUses,
+				"uses":        l.Uses,
+				"expiresAt":   l.ExpiresAt,
+			}})
+		}
+	})
 	mux.HandleFunc("POST /api/v1/pay/{token}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Method         string `json:"method"`

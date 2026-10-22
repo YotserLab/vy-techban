@@ -9,6 +9,7 @@ const fmtBRL = (cents: number) =>
 export function Finance({ canWrite }: { canWrite: boolean }) {
   const [payments, setPayments] = useState<Payment[]>([])
   const [accounts, setAccounts] = useState<WalletAccount[]>([])
+  const [balances, setBalances] = useState<Record<string, number>>({})
   const [receivables, setReceivables] = useState<Receivable[]>([])
   const [runs, setRuns] = useState<SettlementRun[]>([])
   const [reports, setReports] = useState<ReconciliationReport[]>([])
@@ -32,6 +33,23 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
     setReceivables(data.receivables ?? [])
   }, [])
 
+  // O saldo não vem no payload da conta — é derivado do ledger e exposto
+  // apenas em GET /wallet/accounts/{id}/balance. Falhas por conta são
+  // ignoradas: a linha exibe '—' quando o saldo não pôde ser obtido.
+  const loadBalances = useCallback(async (list: WalletAccount[]) => {
+    const entries = await Promise.all(
+      list.map(async (a) => {
+        try {
+          const b = await api<{ balanceCents: number }>(`/api/v1/wallet/accounts/${a.id}/balance`)
+          return [a.id, b.balanceCents] as const
+        } catch {
+          return null
+        }
+      }),
+    )
+    setBalances(Object.fromEntries(entries.filter((e): e is readonly [string, number] => e !== null)))
+  }, [])
+
   const load = useCallback(async () => {
     try {
       const [p, w] = await Promise.all([
@@ -39,7 +57,9 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
         api<{ accounts: WalletAccount[] }>('/api/v1/wallet/accounts'),
       ])
       setPayments(p.payments ?? [])
-      setAccounts(w.accounts ?? [])
+      const accs = w.accounts ?? []
+      setAccounts(accs)
+      void loadBalances(accs)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar')
     }
@@ -55,7 +75,7 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar')
     }
-  }, [])
+  }, [loadBalances])
 
   useEffect(() => { load() }, [load])
 
@@ -275,7 +295,11 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
         </div>
         <div className="mt-4">
           <DataTable headers={['Tipo', 'Moeda', 'Saldo']}
-            rows={accounts.map((a) => [a.kind, a.currency, fmtBRL(a.balanceCents)])}
+            rows={accounts.map((a) => [
+              a.kind,
+              a.currency,
+              balances[a.id] !== undefined ? fmtBRL(balances[a.id]) : '—',
+            ])}
             empty="Nenhuma conta." />
         </div>
         {canWrite && accounts.length > 0 && (
@@ -313,7 +337,10 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
             className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
             <Select label="Conta" value={recForm.accountId}
               onChange={(e) => setRecForm({ ...recForm, accountId: e.target.value })}
-              options={[{ value: '', label: 'Selecione' }, ...accounts.map((a) => ({ value: a.id, label: `${a.kind} (${fmtBRL(a.balanceCents)})` }))]}
+              options={[{ value: '', label: 'Selecione' }, ...accounts.map((a) => ({
+                value: a.id,
+                label: balances[a.id] !== undefined ? `${a.kind} (${fmtBRL(balances[a.id])})` : a.kind,
+              }))]}
               required />
             <Field label="Valor (centavos)" type="number" min={1} value={recForm.amountCents}
               onChange={(e) => setRecForm({ ...recForm, amountCents: e.target.value })} required />

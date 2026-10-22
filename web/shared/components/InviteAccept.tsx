@@ -7,6 +7,11 @@ const invalidInviteMessage = 'Este convite é inválido, expirou ou foi revogado
 const field =
   'mt-1.5 w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2.5 text-sm text-fg-100 outline-none transition-colors focus:border-acc-400/70'
 
+// Base do canal onde o convite está sendo aceito ('/' no backoffice,
+// '/portal/' no portal, '/app/' no superapp) — o retorno pós-aceite deve
+// cair na tela de login do mesmo canal.
+const channelBase = /^\/(?:portal|app)\//.exec(window.location.pathname)?.[0] ?? '/'
+
 export function InviteAccept({ token }: { token: string }) {
   const [invite, setInvite] = useState<PublicInvite | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -43,7 +48,7 @@ export function InviteAccept({ token }: { token: string }) {
         method: 'POST',
         body: JSON.stringify({ token, name: form.name, password: form.password }),
       })
-      window.location.assign('/?invite=accepted')
+      window.location.assign(`${channelBase}?invite=accepted`)
     } catch (err) {
       if (err instanceof ApiError && (err.status === 400 || err.status === 404 || err.status === 410)) {
         setError(invalidInviteMessage)
@@ -116,7 +121,7 @@ export function InviteAccept({ token }: { token: string }) {
             <p role="alert" className="rounded-lg border border-bad-400/30 bg-bad-400/10 px-3 py-2 text-sm text-bad-400">
               {error ?? invalidInviteMessage}
             </p>
-            <a href="/" className="block w-full rounded-lg border border-ink-600 px-4 py-2.5 text-center text-sm font-medium text-fg-300 transition-colors hover:bg-ink-850 hover:text-fg-100">
+            <a href={channelBase} className="block w-full rounded-lg border border-ink-600 px-4 py-2.5 text-center text-sm font-medium text-fg-300 transition-colors hover:bg-ink-850 hover:text-fg-100">
               Ir para o login
             </a>
           </div>

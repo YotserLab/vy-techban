@@ -135,6 +135,13 @@ func (s *Service) RevokeLink(ctx context.Context, providerID, id string) error {
 	return s.store.RevokeLink(ctx, providerID, id)
 }
 
+// PreviewLink resolves the token for the public checkout page — same
+// guard as paying (unknown/expired → not found) but without consuming
+// a use or creating a payment.
+func (s *Service) PreviewLink(ctx context.Context, token string) (*PaymentLink, error) {
+	return s.store.ResolveLink(ctx, token, nowRFC3339())
+}
+
 // PayByLink is the public checkout: resolve the token enforcing guards
 // (unknown/expired → not found; revoked/exhausted → invalid), create a
 // sandbox payment in charge-service, then consume a use and bind the

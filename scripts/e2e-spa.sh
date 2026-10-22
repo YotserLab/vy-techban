@@ -38,9 +38,8 @@ for p in /api/v1/auth/me /api/v1/platform/modules; do
 done
 
 say "== tolerated gaps (warn only) =="
-for p in "/api/v1/backoffice/metrics" "/api/v1/refs" "/api/v1/campaigns" \
-         "/api/v1/catalog" "/api/v1/links" "/api/v1/portal/portfolio" \
-         "/api/v1/crm/regional" "/api/v1/support/tickets" "/api/v1/marketplace/consents"; do
+for p in "/api/v1/backoffice/metrics" "/api/v1/support/tickets" \
+         "/api/v1/crm/regional" "/api/v1/reports/fees"; do
   c=$(code "$GW$p" -H "$H")
   [ "$c" = 200 ] || say "  WARN $p -> $c"
 done

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { LogOut } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useBrand } from './BrandProvider'
+import { NotificationBell } from './NotificationBell'
 
 export type NavItem = {
   id: string
@@ -109,6 +110,7 @@ export function AppShell({
             )}
           </div>
           <div className="flex items-center gap-4">
+            <NotificationBell tenant={tenant} userEmail={userEmail} />
             <span className="text-sm text-fg-500">{userEmail}</span>
             <button
               onClick={onLogout}

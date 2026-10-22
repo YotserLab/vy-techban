@@ -421,3 +421,94 @@ verificada contra os routers Go antes de codar:
 - **Validado ao vivo**: POST 4 settings (Aurora Pay, #7c5cff, #3dd68c,
   tagline) → reload → título "Aurora Pay — Backoffice", editor carrega
   valores reais. Salvamento por versão (auditado) no backend.
+
+## 2026-10-22 (cont.) — Central de notificações no chrome compartilhado
+
+- Novo `web/shared/components/NotificationBell.tsx`: sino na topbar com
+  badge de não-lidas (createdAt > last-seen em localStorage
+  `vy_notif_seen_<tenant>`; sem mark-as-read no backend), dropdown
+  w-80 (fecha em X/fora/Esc) com ícone por channel, subject/body
+  truncados, tempo relativo pt-BR (Intl.RelativeTimeFormat) e status
+  (pending→pendente/warn, sent→enviada/ok). Poll 30s; itens não-lidos
+  ficam destacados via baseline capturado na abertura; sino some após 3
+  falhas consecutivas (ex.: 403 sem notifications:read).
+- `AppShell.tsx`: `<NotificationBell tenant userEmail />` à esquerda do
+  email na topbar — cobre os 3 canais de uma vez.
+- Contrato real (notification-service): GET /api/v1/notifications →
+  {notifications:[{id,providerId,channel,recipient,subject?,body,
+  status,sentAt?,createdAt}]} ordenado por created_at DESC; gateway já
+  proxia /api/v1/notifications → notification.
+- tsc -b, eslint (arquivos tocados) e vitest verdes.
+
+## 2026-10-22 (cont.) — Limpeza e amarração do frontend (web/)
+
+- **`shared/lib/api.ts`**: removidos tipos órfãos sem consumidor
+  (Metrics, FeesReport, VolumesReport, FeeLevel, AuthorizedLink,
+  ScheduledPayment, AuditEvent legado, PortfolioEntry, Campaign,
+  CatalogItem, Ticket, Lead, Capture, RegionalStats, OfferConsent).
+  `WalletAccount` corrigido para o contrato real do wallet-service
+  ({id, providerId, personId?, partnerId?, kind, currency, createdAt}) —
+  `balanceCents` removido: saldo só via GET /accounts/{id}/balance.
+- **`sections/Audit.tsx`**: `AuditEvent` local (shape correto:
+  id/stream/seq/subject/payload/receivedAt) agora é exportado e usado
+  pelo backoffice App.tsx — fonte única do contrato.
+- **`sections/Finance.tsx`**: saldos de wallet passam a ser buscados por
+  conta em /accounts/{id}/balance (mapa id→cents, falha → '—'), em vez
+  de ler balanceCents inexistente do payload da conta.
+- **`sections/Branding.tsx`**: TODO resolvido — "Aplicar ao app" chama
+  applyBrand(draft→BrandConfig) e o app muda de cor ao vivo; "Reverter"
+  restaura a marca persistida do tenant (resetBrand + applyBrand do
+  useBrand). Badge "preview ativo" e aviso "rascunho alterado" via
+  assinatura JSON do draft; cleanup no unmount reverte se ainda ativo.
+- **`components/SessionGate.tsx`**: rota pública /invite/{token} agora
+  aceita prefixo de canal (/portal/invite/, /app/invite/) — portal e
+  superapp aceitam convites; corrigido loading bg-slate-*/text-slate-*
+  para tokens do tema (ink-950/fg-500).
+- **`components/InviteAccept.tsx`**: pós-aceite e link "Ir para o login"
+  redirecionam para a base do canal atual (/, /portal/, /app/).
+- Verificado: todos os endpoints chamados existem no gateway
+  (platform/modules é servido pelo proxy do próprio gateway);
+  SessionGate envolve portal e superapp; nenhum console.log/`any`.
+- tsc -b, eslint --max-warnings=0, vitest e build dos 3 apps verdes.
+
+## 2026-10-22 (cont.) — Revisão completa + modo demo (3 agentes + fixes próprios)
+
+Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
+
+- **Checkout público real** (gap encontrado): link copiável não tinha
+  página — o token só servia via POST na API. Novo: página de checkout
+  embutida no gateway (`GET /pay/{token}` → HTML vanilla dark, fetch
+  preview + POST pagamento, zero dependência de build) + `GET
+  /api/v1/pay/{token}` preview público no link-service (só campos de
+  exibição; token é a credencial — mesmo trust model do POST).
+  Botões "copiar link" agora copiam `/pay/{token}` (a página).
+- **Bug crítico corrigido**: replay de `idempotencyKey` retornava
+  HTTP 500 — `FindByIdempotencyKey` fazia scan de colunas do LEFT JOIN
+  captures em `string` não-nulável. Scan em `sql.NullString` → replay
+  retorna mesmo id + `replayed:true` (validado ao vivo).
+- **Central de notificações** (`NotificationBell`): sino na topbar dos
+  3 canais, badge de não-lidas (last-seen em localStorage por tenant),
+  dropdown com ícone por canal, tempo relativo pt-BR, poll 30s, some
+  após 3 falhas (ex.: sem `notifications:read`).
+- **Sweep frontend**: 14 tipos órfãos/errados removidos de api.ts
+  (Metrics, FeesReport, VolumesReport, AuditEvent legado, PortfolioEntry,
+  Campaign, Ticket, Lead, Capture...); WalletAccount corrigido (sem
+  balanceCents); Finance busca saldo por conta real; Branding integra
+  applyBrand (preview "Aplicar ao app" retemiza o shell de verdade +
+  Reverter); /invite/{token} aceita prefixo /portal/ e /app/;
+  InviteAccept redireciona para o canal certo.
+- **Modo demo**: `scripts/demo-seed.sh` (404 linhas, idempotente) +
+  `make demo` (stack + seed) — tenant `demo` (admin@demo.local /
+  Demo1234!) com ~150 registros: marca Aurora Pay, 5 bancos/MCCs/
+  bandeiras refs, 8 pessoas, 3 parceiros, 10 propostas em todos os
+  status, R$ 50k em créditos, 15 pagamentos, capturas, links usados,
+  recebíveis, liquidação, antecipação, débitos, agendamentos, planos,
+  marketplace, pontos, contratos, terminais, manutenção, leads.
+  Testado ao vivo: 149 criados / 0 falhas; re-run: 103 criados,
+  46 skipped (idempotência por runs). `make demo-reset` = novo tenant
+  demo-<timestamp>. `make services` permanece limpo.
+- e2e-spa.sh: tolerated-gaps atualizado (só 4 gaps legítimos restam).
+- Pendência conhecida: `localhost:8110/8101` apontam para a stack
+  paralela vyms-* (deploy-* não publica as portas internas) — seed usa
+  IPs da rede deploy_default via PROVIDER_URL/AUTHN_URL (documentado
+  no header do script).

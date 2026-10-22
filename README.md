@@ -42,6 +42,27 @@ make lint        # go vet ./... + gofmt -l
 make new-service NAME=foo  # scaffolding hexagonal de um novo serviço
 ```
 
+## Modo demo
+
+```bash
+make demo        # sobe a stack e seeda o tenant demo (Aurora Pay)
+make services    # sobe limpo, sem dados
+make demo-reset  # seeda um tenant novo demo-<timestamp> (sem derrubar volumes)
+```
+
+Credenciais do demo: provider `demo`, admin `admin@demo.local` / `Demo1234!`
+(extras: `ops@demo.local` operator, `fin@demo.local` viewer).
+
+O seed (`scripts/demo-seed.sh`, executável também isolado via
+`bash scripts/demo-seed.sh [--tenant SLUG]`) cria via gateway: marca e
+locale whitelabel, catálogos de refs (bandeiras, bancos, MCCs, adquirentes,
+arranjos), pessoas PF/PJ, parceiros, usuários, propostas com decisões,
+representantes, tarifas, leads, contas wallet com créditos, pagamentos
+(pix/cartão/boleto) com transições de status, capturas POS, links de
+pagamento com checkout público, recebíveis, liquidação, antecipações,
+débitos recorrentes, agendamentos, planos, marketplace, pontos, contratos,
+terminais/ativos, notificações e uma janela de manutenção.
+
 ## Estado
 
 Fase de fundação: skeletons + infra. Regras de negócio ainda não portadas —

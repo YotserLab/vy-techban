@@ -5,7 +5,7 @@ import { Field } from '@shared/components/Field'
 
 // Contrato real do audit-service: eventos JetStream consumidos e
 // persistidos como trilha imutável (stream/seq/subject/payload).
-type AuditEvent = {
+export type AuditEvent = {
   id: string
   providerId?: string
   stream: string

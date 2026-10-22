@@ -14,7 +14,10 @@ export type Session = {
 }
 
 export function SessionGate({ children }: { children: (s: Session) => ReactNode }) {
-  const inviteToken = /^\/invite\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null
+  // Rota pública de aceite de convite, válida em qualquer canal:
+  // /invite/{token} (backoffice), /portal/invite/{token} e /app/invite/{token}.
+  const inviteToken =
+    /^\/(?:(?:portal|app)\/)?invite\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [scopes, setScopes] = useState<string[]>([])
@@ -51,7 +54,7 @@ export function SessionGate({ children }: { children: (s: Session) => ReactNode 
     return <InviteAccept token={decodeURIComponent(inviteToken)} />
   }
   if (authenticated === null) {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">Carregando…</div>
+    return <div className="flex min-h-screen items-center justify-center bg-ink-950 text-fg-500">Carregando…</div>
   }
   if (!authenticated || !user) {
     return <Login onSuccess={loadSession} />

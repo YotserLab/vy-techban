@@ -80,7 +80,7 @@ func PublicAllowed(method, path string) bool {
 		return true
 	case method == "GET" && path == "/api/v1/platform/status":
 		return true
-	case method == "POST" && strings.HasPrefix(path, "/api/v1/pay/"):
+	case (method == "POST" || method == "GET") && strings.HasPrefix(path, "/api/v1/pay/"):
 		return true // public link checkout: the token is the credential
 	}
 	return false

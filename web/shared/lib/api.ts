@@ -63,16 +63,6 @@ export type Person = {
   createdAt: string
 }
 
-export type AuditEvent = {
-  id: string
-  actorId?: string
-  action: string
-  entity: string
-  entityId?: string
-  details?: string
-  createdAt: string
-}
-
 export type Setting = {
   id: string
   key: string
@@ -107,14 +97,6 @@ export type Representative = {
   status: string
 }
 
-export type AuthorizedLink = {
-  id: string
-  token: string
-  scope: string
-  expiresAt: string
-  revoked: boolean
-}
-
 export type Asset = {
   id: string
   kind: string
@@ -134,11 +116,16 @@ export type Payment = {
   createdAt: string
 }
 
+// WalletAccount mirrors wallet-service Account — balances are NOT
+// embedded; fetch them per account via GET /wallet/accounts/{id}/balance.
 export type WalletAccount = {
   id: string
+  providerId: string
+  personId?: string
+  partnerId?: string
   kind: string
   currency: string
-  balanceCents: number
+  createdAt: string
 }
 
 export type NotificationItem = {
@@ -147,57 +134,6 @@ export type NotificationItem = {
   recipient: string
   status: string
   createdAt: string
-}
-
-export type Metrics = {
-  partners: number
-  persons: number
-  users: number
-  proposals: number
-  payments: number
-  assets: number
-  auditEvents: number
-}
-
-export type PortfolioEntry = {
-  person: Person
-  tpvCents: number
-  payments: number
-}
-
-export type Campaign = {
-  id: string
-  name: string
-  minBps: number
-  maxBps: number
-  status: string
-  requiresApproval: boolean
-}
-
-export type CatalogItem = {
-  id: string
-  code: string
-  name: string
-  category: string
-  description?: string
-  enabled: boolean
-  sandbox: boolean
-}
-
-export type Ticket = {
-  id: string
-  subject: string
-  message: string
-  status: string
-  createdAt: string
-}
-
-export type ScheduledPayment = {
-  id: string
-  beneficiary: string
-  amountCents: number
-  scheduledFor: string
-  status: string
 }
 
 export type Plan = {
@@ -216,18 +152,6 @@ export type Offer = {
   pointsCost?: number
   priceCents?: number
   available: boolean
-}
-
-export type Lead = {
-  id: string
-  partnerId?: string
-  name: string
-  region?: string
-  stage: string
-  ownerId?: string
-  notes?: string
-  createdAt: string
-  updatedAt: string
 }
 
 export type Receivable = {
@@ -266,20 +190,6 @@ export type Terminal = {
   createdAt: string
 }
 
-export type Capture = {
-  id: string
-  terminalId?: string
-  paymentId?: string
-  personId?: string
-  method?: string
-  amountCents?: number
-  currency?: string
-  channel?: string
-  status?: string
-  sandbox?: boolean
-  createdAt?: string
-}
-
 export type Anticipation = {
   id: string
   providerId: string
@@ -305,15 +215,6 @@ export type PlatformStatus = {
   }
 }
 
-export type RegionalStats = {
-  region: string
-  stages: Record<string, number>
-  total: number
-  won: number
-  lost: number
-  winRate: number
-}
-
 export type Ref = {
   id: string
   kind: string
@@ -331,28 +232,6 @@ export type MaintenanceWindow = {
   endsAt: string
   status: string
   createdAt: string
-}
-
-// Reports are rendered defensively: the backend may omit fields or return
-// slightly different value shapes while the contracts stabilize.
-export type FeeLevel = {
-  level: number | string
-  amountCents?: number
-  feeCents?: number
-}
-
-export type FeesReport = {
-  period: string
-  byLevel?: FeeLevel[]
-  totalFeeCents?: number
-}
-
-export type VolumesReport = {
-  period: string
-  paymentsByMethod?: Record<string, number>
-  paymentsByStatus?: Record<string, number>
-  settledCents?: number
-  outstandingCents?: number
 }
 
 export type PaymentLink = {
@@ -385,11 +264,3 @@ export type PublicInvite = {
   expiresAt: string
 }
 
-export type OfferConsent = {
-  id: string
-  offerId: string
-  personId: string
-  source: string
-  granted: boolean
-  createdAt: string
-}
