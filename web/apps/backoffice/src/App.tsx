@@ -13,7 +13,20 @@ import {
   Settings as SettingsIcon,
   ScrollText,
 } from 'lucide-react'
-import { api, getToken, setToken, type Metrics, type User } from '@shared/lib/api'
+import {
+  api,
+  getToken,
+  setToken,
+  type Asset,
+  type AuditEvent,
+  type Partner,
+  type Payment,
+  type PaymentLink,
+  type Person,
+  type Proposal,
+  type Receivable,
+  type User,
+} from '@shared/lib/api'
 import { Login } from '@shared/components/Login'
 import { InviteAccept } from '@shared/components/InviteAccept'
 import { AppShell, type NavGroup } from '@shared/components/AppShell'
@@ -41,6 +54,45 @@ type ModuleInfo = {
 
 type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'livemap'
 
+// Visão geral: não existe /api/v1/backoffice/metrics — cada card conta
+// registros via endpoint real de lista. Falhas individuais (404, 403 por
+// falta de escopo) deixam o card em '—' sem derrubar os demais.
+type OverviewStats = Partial<{
+  partners: number
+  persons: number
+  proposals: number
+  payments: number
+  assets: number
+  auditEvents: number
+  openReceivables: number
+  activeLinks: number
+}>
+
+type StatLoader = { key: keyof OverviewStats; load: () => Promise<number> }
+
+// Recebíveis "em aberto": qualquer estágio anterior à liquidação
+// (o saga do settlement usa scheduled → settling → settled).
+const OPEN_RECEIVABLE_STATUSES = new Set(['pending', 'scheduled', 'settling', 'available'])
+
+const STAT_LOADERS: StatLoader[] = [
+  { key: 'partners', load: async () => (await api<{ partners: Partner[] }>('/api/v1/partners')).partners?.length ?? 0 },
+  { key: 'persons', load: async () => (await api<{ persons: Person[] }>('/api/v1/persons')).persons?.length ?? 0 },
+  { key: 'proposals', load: async () => (await api<{ proposals: Proposal[] }>('/api/v1/proposals')).proposals?.length ?? 0 },
+  { key: 'payments', load: async () => (await api<{ payments: Payment[] }>('/api/v1/payments')).payments?.length ?? 0 },
+  { key: 'assets', load: async () => (await api<{ assets: Asset[] }>('/api/v1/assets')).assets?.length ?? 0 },
+  { key: 'auditEvents', load: async () => (await api<{ events: AuditEvent[] }>('/api/v1/audit/events?limit=500')).events?.length ?? 0 },
+  {
+    key: 'openReceivables',
+    load: async () => (await api<{ receivables: Receivable[] }>('/api/v1/receivables'))
+      .receivables?.filter((r) => OPEN_RECEIVABLE_STATUSES.has(r.status)).length ?? 0,
+  },
+  {
+    key: 'activeLinks',
+    load: async () => (await api<{ links: PaymentLink[] }>('/api/v1/payment-links'))
+      .links?.filter((l) => l.active).length ?? 0,
+  },
+]
+
 export function App() {
   // Rota pública: aceite de convite de usuário (sem login), mesmo padrão de /pay/{token}.
   const inviteToken = /^\/invite\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null
@@ -48,7 +100,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [scopes, setScopes] = useState<string[]>([])
   const [modules, setModules] = useState<ModuleInfo[]>([])
-  const [metrics, setMetrics] = useState<Metrics | null>(null)
+  const [stats, setStats] = useState<OverviewStats>({})
   const [tab, setTab] = useState<Tab>('overview')
 
   const loadSession = useCallback(async () => {
@@ -67,12 +119,13 @@ export function App() {
       } catch {
         setModules([])
       }
-      try {
-        const m = await api<{ metrics: Metrics }>('/api/v1/backoffice/metrics')
-        setMetrics(m.metrics)
-      } catch {
-        setMetrics(null)
-      }
+      const results = await Promise.allSettled(STAT_LOADERS.map((s) => s.load()))
+      setStats(Object.fromEntries(
+        STAT_LOADERS.flatMap((s, i) => {
+          const r = results[i]
+          return r.status === 'fulfilled' ? [[s.key, r.value]] : []
+        }),
+      ))
     } catch {
       setToken(null)
       setAuthenticated(false)
@@ -165,12 +218,14 @@ export function App() {
           </div>
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Módulos ativos" value={modules.filter((m) => m.status === 'implemented').length} />
-            <StatCard label="Parceiros" value={metrics?.partners ?? '—'} />
-            <StatCard label="Pessoas" value={metrics?.persons ?? '—'} />
-            <StatCard label="Propostas" value={metrics?.proposals ?? '—'} />
-            <StatCard label="Pagamentos" value={metrics?.payments ?? '—'} />
-            <StatCard label="Ativos" value={metrics?.assets ?? '—'} />
-            <StatCard label="Eventos de auditoria" value={metrics?.auditEvents ?? '—'} />
+            <StatCard label="Parceiros" value={stats.partners ?? '—'} />
+            <StatCard label="Pessoas" value={stats.persons ?? '—'} />
+            <StatCard label="Propostas" value={stats.proposals ?? '—'} />
+            <StatCard label="Pagamentos" value={stats.payments ?? '—'} />
+            <StatCard label="Ativos" value={stats.assets ?? '—'} />
+            <StatCard label="Eventos de auditoria" value={stats.auditEvents ?? '—'} />
+            <StatCard label="Recebíveis em aberto" value={stats.openReceivables ?? '—'} />
+            <StatCard label="Links ativos" value={stats.activeLinks ?? '—'} />
             <StatCard label="Escopos" value={scopes.length} />
           </section>
           <StatusWidget />
@@ -190,7 +245,7 @@ export function App() {
       {activeTab === 'users' && <Users canWrite={hasScope('users:write')} />}
       {activeTab === 'commercial' && <Commercial canWrite={hasScope('commercial:write')} canApprove={hasScope('commercial:approve')} />}
       {activeTab === 'products' && <Products canWrite={hasScope('catalog:write')} canWritePlans={hasScope('commercial:write')} />}
-      {activeTab === 'crm' && <CRM canWrite={hasScope('commercial:write')} />}
+      {activeTab === 'crm' && <CRM canWrite={hasScope('commercial:write')} canApprove={hasScope('commercial:approve')} />}
       {activeTab === 'finance' && <Finance canWrite={hasScope('payments:write') || hasScope('wallet:write')} />}
       {activeTab === 'operations' && <Operations canWrite={hasScope('assets:write') || hasScope('notifications:write')} />}
       {activeTab === 'settings' && <Settings canWrite={hasScope('settings:write')} />}

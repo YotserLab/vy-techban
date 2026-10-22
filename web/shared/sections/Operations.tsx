@@ -104,7 +104,7 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
     e.preventDefault()
     setNotice(null)
     try {
-      const res = await api<{ payment: { status: string }; idempotent: boolean }>('/api/v1/captures', {
+      const res = await api<{ payment: { status: string }; replayed: boolean }>('/api/v1/captures', {
         method: 'POST',
         body: JSON.stringify({
           terminalId: capForm.terminalId || undefined,
@@ -114,7 +114,7 @@ export function Operations({ canWrite }: { canWrite: boolean }) {
           idempotencyKey: capForm.idempotencyKey || undefined,
         }),
       })
-      setNotice(`Captura registrada (sandbox) — pagamento ${res.payment.status}${res.idempotent ? ', idempotente' : ''}.`)
+      setNotice(`Captura registrada (sandbox) — pagamento ${res.payment.status}${res.replayed ? ', idempotente' : ''}.`)
       setCapForm({ terminalId: '', method: 'card', amountCents: '', channel: 'physical', idempotencyKey: '' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao capturar')

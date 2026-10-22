@@ -30,8 +30,8 @@ function RefsCatalog({ canWrite }: { canWrite: boolean }) {
 
   const load = useCallback(async (k: string) => {
     try {
-      const data = await api<{ items: Ref[] }>(`/api/v1/refs/${k}`)
-      setItems(data.items ?? [])
+      const data = await api<{ refs: Ref[] }>(`/api/v1/refs/${k}`)
+      setItems(data.refs ?? [])
       setError(null)
     } catch (err) {
       setItems([])
@@ -44,17 +44,10 @@ function RefsCatalog({ canWrite }: { canWrite: boolean }) {
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      let meta: unknown
-      if (form.meta.trim()) {
-        try {
-          meta = JSON.parse(form.meta)
-        } catch {
-          meta = form.meta
-        }
-      }
+      // meta é armazenado como string livre (o backend não valida JSON).
       await api(`/api/v1/refs/${kind}`, {
         method: 'POST',
-        body: JSON.stringify({ code: form.code, name: form.name, ...(meta !== undefined ? { meta } : {}) }),
+        body: JSON.stringify({ code: form.code, name: form.name, meta: form.meta }),
       })
       setForm({ code: '', name: '', meta: '' })
       await load(kind)

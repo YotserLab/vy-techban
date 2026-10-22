@@ -19,15 +19,20 @@ export function Partners({ canWrite }: { canWrite: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const qs = debouncedQ ? `?q=${encodeURIComponent(debouncedQ)}` : ''
-      const data = await api<{ partners: Partner[] }>(`/api/v1/partners${qs}`)
+      // provider-service não filtra por q — a busca é client-side.
+      const data = await api<{ partners: Partner[] }>('/api/v1/partners')
       setPartners(data.partners ?? [])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar')
     }
-  }, [debouncedQ])
+  }, [])
 
   useEffect(() => { load() }, [load])
+
+  const qLower = debouncedQ.toLowerCase()
+  const filtered = qLower
+    ? partners.filter((p) => p.name.toLowerCase().includes(qLower) || p.slug.toLowerCase().includes(qLower))
+    : partners
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -43,7 +48,7 @@ export function Partners({ canWrite }: { canWrite: boolean }) {
   const cycleStatus = (partner: Partner) => async () => {
     const status = nextPartnerStatus[partner.status] ?? 'active'
     try {
-      await api(`/api/v1/partners/${partner.id}`, {
+      await api(`/api/v1/partners/${partner.id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       })
@@ -69,7 +74,7 @@ export function Partners({ canWrite }: { canWrite: boolean }) {
       <SearchField value={q} onChange={setQ} label="Buscar parceiros" placeholder="Buscar por nome ou slug" />
       {error && <p className="text-sm text-bad-400">{error}</p>}
       <div className="space-y-2">
-        {partners.map((p) => (
+        {filtered.map((p) => (
           <div key={p.id} className="flex items-center justify-between rounded-lg border border-ink-700 px-4 py-3 text-sm">
             <div>
               <span className="font-medium">{p.name}</span>
@@ -85,7 +90,7 @@ export function Partners({ canWrite }: { canWrite: boolean }) {
             )}
           </div>
         ))}
-        {partners.length === 0 && (
+        {filtered.length === 0 && (
           <p className="text-sm text-fg-600">
             {debouncedQ ? `Nenhum resultado para '${debouncedQ}'` : 'Nenhum partner neste provider.'}
           </p>

@@ -1,111 +1,228 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, type Lead, type RegionalStats } from '@shared/lib/api'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, ApiError, type Partner, type Tariff } from '@shared/lib/api'
 import { DataTable } from '@shared/components/DataTable'
 import { Field, Select } from '@shared/components/Field'
+import { StatCard } from '@shared/components/StatCard'
+import { StatusBadge } from '@shared/components/StatusBadge'
 
-const stageOrder = ['prospect', 'contacted', 'proposal', 'negotiation', 'won']
-const allStages = [...stageOrder, 'lost']
-
-const stageLabels: Record<string, string> = {
-  prospect: 'Prospecto',
-  contacted: 'Contatado',
-  proposal: 'Proposta',
-  negotiation: 'Negociação',
-  won: 'Ganho',
-  lost: 'Perdido',
+// Contratos reais do commercial-service — fonte:
+// services/commercial-service/internal/domain/service.go e
+// internal/adapters/httpapi/router.go. Os tipos compartilhados em
+// @shared/lib/api expõem um subconjunto dos campos retornados, então os
+// payloads completos são declarados aqui.
+type Proposal = {
+  id: string
+  partnerId?: string
+  personId?: string
+  title: string
+  amountCents?: number
+  status: string
+  reason?: string
+  createdBy?: string
+  decidedBy?: string
+  decidedAt?: string
+  createdAt: string
+  updatedAt?: string
 }
 
-const nextStage = (stage: string): string | null => {
-  const idx = stageOrder.indexOf(stage)
-  return idx >= 0 && idx < stageOrder.length - 1 ? stageOrder[idx + 1] : null
+type Representative = {
+  id: string
+  partnerId?: string
+  userId?: string
+  name: string
+  code: string
+  status: string
+  createdAt?: string
 }
 
-// fmtWinRate accepts either a fraction (0–1) or an already-scaled percentage.
-const fmtWinRate = (r: RegionalStats): string => {
-  if (r.winRate == null || !Number.isFinite(r.winRate)) return '—'
-  const pct = r.winRate <= 1 ? r.winRate * 100 : r.winRate
-  return `${pct.toFixed(1)}%`
+// Status possíveis de Proposal. POST /api/v1/proposals cria já como
+// "submitted"; "draft" só existe para registros semeados/legados.
+const columns = [
+  { status: 'draft', label: 'Rascunho', dot: 'bg-fg-600' },
+  { status: 'submitted', label: 'Submetida', dot: 'bg-info-400' },
+  { status: 'approved', label: 'Aprovada', dot: 'bg-ok-400' },
+  { status: 'rejected', label: 'Rejeitada', dot: 'bg-bad-400' },
+  { status: 'cancelled', label: 'Cancelada', dot: 'bg-warn-400' },
+] as const
+
+const statusLabels: Record<string, string> = Object.fromEntries(
+  columns.map((c) => [c.status, c.label]),
+)
+
+// proposalSources do domínio: approved|rejected <- submitted;
+// cancelled <- submitted|draft. Transição via
+// POST /api/v1/proposals/{id}/decision {status, reason?}.
+const decisionTargets: Record<string, string[]> = {
+  draft: ['cancelled'],
+  submitted: ['approved', 'rejected', 'cancelled'],
 }
 
-export function CRM({ canWrite }: { canWrite: boolean }) {
-  const [leads, setLeads] = useState<Lead[]>([])
-  const [regional, setRegional] = useState<RegionalStats[]>([])
-  const [regionalUnavailable, setRegionalUnavailable] = useState(false)
-  const [stageFilter, setStageFilter] = useState('')
+const fmtBRL = (cents?: number) =>
+  cents == null ? '—' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+const fmtDate = (iso?: string) => {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('pt-BR')
+}
+
+export function CRM({ canWrite, canApprove }: { canWrite: boolean; canApprove?: boolean }) {
+  // A decisão exige o escopo commercial:approve no router. O call site
+  // atual só passa canWrite, então o fallback mantém a ação disponível —
+  // o backend continua sendo a autoridade final (403 -> mensagem).
+  const canDecide = canApprove ?? canWrite
+
+  const [proposals, setProposals] = useState<Proposal[]>([])
+  const [reps, setReps] = useState<Representative[]>([])
+  const [tariffs, setTariffs] = useState<Tariff[]>([])
+  const [partners, setPartners] = useState<Partner[]>([])
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [form, setForm] = useState({ name: '', region: '', notes: '' })
+  const [columnFilter, setColumnFilter] = useState('')
+  const [actingId, setActingId] = useState<string | null>(null)
+  const [propForm, setPropForm] = useState({ title: '', amount: '', partnerId: '' })
+  const [repForm, setRepForm] = useState({ name: '', code: '', partnerId: '' })
+  const formRef = useRef<HTMLFormElement>(null)
 
-  const load = useCallback(async (stage = '') => {
+  const partnerNames = useMemo(
+    () => new Map(partners.map((p) => [p.id, p.name])),
+    [partners],
+  )
+  const partnerLabel = (id?: string) => (id ? partnerNames.get(id) ?? '—' : '—')
+
+  const load = useCallback(async () => {
     try {
-      const q = stage ? `?stage=${encodeURIComponent(stage)}` : ''
-      const data = await api<{ leads: Lead[] }>(`/api/v1/crm/leads${q}`)
-      setLeads(data.leads ?? [])
+      const [p, r, t] = await Promise.all([
+        api<{ proposals: Proposal[] }>('/api/v1/proposals'),
+        api<{ representatives: Representative[] }>('/api/v1/representatives'),
+        api<{ tariffs: Tariff[] }>('/api/v1/tariffs'),
+      ])
+      setProposals(p.proposals ?? [])
+      setReps(r.representatives ?? [])
+      setTariffs(t.tariffs ?? [])
+      setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar')
+    } finally {
+      setLoading(false)
     }
   }, [])
 
-  const loadRegional = useCallback(async () => {
-    try {
-      const data = await api<{ regions: RegionalStats[] }>('/api/v1/crm/regional')
-      setRegional(data.regions ?? [])
-      setRegionalUnavailable(false)
-    } catch {
-      setRegional([])
-      setRegionalUnavailable(true)
-    }
-  }, [])
+  useEffect(() => {
+    void load()
+    // Parceiros só resolvem nomes nos cards e populam os selects; a rota
+    // exige partners:read, então a falha é silenciosa.
+    api<{ partners: Partner[] }>('/api/v1/partners')
+      .then((d) => setPartners(d.partners ?? []))
+      .catch(() => setPartners([]))
+  }, [load])
 
-  useEffect(() => { load(); loadRegional() }, [load, loadRegional])
-
-  const changeFilter = (stage: string) => {
-    setStageFilter(stage)
-    void load(stage)
+  const focusForm = () => {
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    formRef.current?.querySelector('input')?.focus()
   }
 
-  const createLead = async (e: React.FormEvent) => {
+  const createProposal = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const parsed = propForm.amount.trim() ? Number(propForm.amount.replace(',', '.')) : NaN
+    try {
+      await api('/api/v1/proposals', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: propForm.title,
+          amountCents: Number.isFinite(parsed) ? Math.round(parsed * 100) : undefined,
+          partnerId: propForm.partnerId || undefined,
+        }),
+      })
+      setPropForm({ title: '', amount: '', partnerId: '' })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao criar proposta')
+    }
+  }
+
+  const createRep = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      await api('/api/v1/crm/leads', { method: 'POST', body: JSON.stringify(form) })
-      setForm({ name: '', region: '', notes: '' })
-      await Promise.all([load(stageFilter), loadRegional()])
+      await api('/api/v1/representatives', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: repForm.name,
+          code: repForm.code,
+          partnerId: repForm.partnerId || undefined,
+        }),
+      })
+      setRepForm({ name: '', code: '', partnerId: '' })
+      await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao criar lead')
+      setError(err instanceof Error ? err.message : 'Erro ao criar representante')
     }
   }
 
-  const setStage = (id: string, stage: string) => async () => {
+  const decide = (id: string) => async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const status = e.target.value
+    e.target.value = ''
+    if (!status) return
+    setActingId(id)
     try {
-      await api(`/api/v1/crm/leads/${id}/stage`, { method: 'POST', body: JSON.stringify({ stage }) })
-      await Promise.all([load(stageFilter), loadRegional()])
+      await api(`/api/v1/proposals/${id}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ status }),
+      })
+      await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao atualizar estágio')
+      setError(
+        err instanceof ApiError && err.status === 403
+          ? 'Decidir propostas exige o escopo commercial:approve.'
+          : err instanceof Error ? err.message : 'Erro ao mover proposta',
+      )
+    } finally {
+      setActingId(null)
     }
   }
 
-  const stagesToShow = stageFilter ? [stageFilter] : allStages
-  const grouped = stagesToShow.map((stage) => ({
-    stage,
-    items: leads.filter((l) => l.stage === stage),
-  }))
+  const openProposals = proposals.filter((p) => p.status === 'draft' || p.status === 'submitted')
+  const openCents = openProposals.reduce((s, p) => s + (p.amountCents ?? 0), 0)
+  const approved = proposals.filter((p) => p.status === 'approved')
+  const approvedCents = approved.reduce((s, p) => s + (p.amountCents ?? 0), 0)
+
+  const visibleColumns = columns.filter((c) => !columnFilter || c.status === columnFilter)
+  const byStatus = (status: string) =>
+    proposals
+      .filter((p) => p.status === status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
+  const partnerOptions = [
+    { value: '', label: 'Nenhum' },
+    ...partners.map((p) => ({ value: p.id, label: p.name })),
+  ]
 
   return (
     <div className="space-y-8">
       {error && <p className="text-sm text-bad-400">{error}</p>}
 
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Pipeline aberto" value={fmtBRL(openCents)}
+          sub={`${openProposals.length} proposta${openProposals.length === 1 ? '' : 's'} em aberto`} />
+        <StatCard label="Aprovadas" value={approved.length} sub={fmtBRL(approvedCents)} />
+        <StatCard label="Total de propostas" value={proposals.length} />
+        <StatCard label="Representantes" value={reps.length} />
+      </section>
+
       <section>
-        <h2 className="text-lg font-medium">Novo lead</h2>
+        <h2 className="text-lg font-medium">Nova proposta</h2>
         {canWrite ? (
-          <form onSubmit={createLead}
+          <form ref={formRef} onSubmit={createProposal}
             className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
-            <Field label="Nome" value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            <Field label="Região" value={form.region}
-              onChange={(e) => setForm({ ...form, region: e.target.value })} />
-            <Field label="Notas" value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            <Field label="Título" value={propForm.title}
+              onChange={(e) => setPropForm({ ...propForm, title: e.target.value })} required />
+            <Field label="Valor (R$)" type="number" min="0" step="0.01" value={propForm.amount}
+              onChange={(e) => setPropForm({ ...propForm, amount: e.target.value })} />
+            <Select label="Parceiro" value={propForm.partnerId}
+              onChange={(e) => setPropForm({ ...propForm, partnerId: e.target.value })}
+              options={partnerOptions} />
             <div className="flex items-end">
-              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar lead</button>
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Criar proposta</button>
             </div>
           </form>
         ) : (
@@ -115,78 +232,123 @@ export function CRM({ canWrite }: { canWrite: boolean }) {
 
       <section>
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-medium">Funil de leads</h2>
+          <h2 className="text-lg font-medium">Pipeline de propostas</h2>
           <div className="w-48">
-            <Select label="Estágio" value={stageFilter} onChange={(e) => changeFilter(e.target.value)}
+            <Select label="Estágio" value={columnFilter} onChange={(e) => setColumnFilter(e.target.value)}
               options={[
                 { value: '', label: 'Todos' },
-                ...allStages.map((s) => ({ value: s, label: stageLabels[s] })),
+                ...columns.map((c) => ({ value: c.status, label: c.label })),
               ]} />
           </div>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {grouped.map(({ stage, items }) => (
-            <div key={stage} className="rounded-xl border border-ink-700 bg-ink-900/40 p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-fg-300">{stageLabels[stage] ?? stage}</h3>
-                <span className="rounded bg-ink-800 px-2 py-0.5 text-xs text-fg-500">{items.length}</span>
-              </div>
-              <div className="mt-3 space-y-2">
-                {items.map((l) => {
-                  const next = nextStage(l.stage)
-                  return (
-                    <div key={l.id} className="rounded-lg border border-ink-700 bg-ink-950/60 px-3 py-2 text-sm">
-                      <div className="font-medium">{l.name}</div>
-                      {l.region && <div className="text-xs text-fg-600">{l.region}</div>}
-                      {l.notes && <div className="mt-1 text-xs text-fg-500">{l.notes}</div>}
-                      {canWrite && l.stage !== 'won' && l.stage !== 'lost' && (
-                        <div className="mt-2 flex gap-1">
-                          {next && (
-                            <button onClick={setStage(l.id, next)}
-                              className="rounded bg-acc-500 px-2 py-1 text-xs text-ink-950 hover:bg-acc-400">
-                              → {stageLabels[next]}
-                            </button>
+        {loading ? (
+          <p className="mt-4 text-sm text-fg-500">Carregando pipeline…</p>
+        ) : proposals.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-ink-700 bg-ink-900/40 p-8 text-center">
+            <p className="text-sm text-fg-500">Nenhuma proposta no pipeline.</p>
+            {canWrite && (
+              <button onClick={focusForm}
+                className="mt-3 rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">
+                Criar primeira proposta
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {visibleColumns.map((col) => {
+              const items = byStatus(col.status)
+              return (
+                <div key={col.status} className="rounded-xl border border-ink-700 bg-ink-900/40 p-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="flex items-center gap-2 text-sm font-medium text-fg-300">
+                      <span className={`size-2 rounded-full ${col.dot}`} />
+                      {col.label}
+                    </h3>
+                    <span className="rounded bg-ink-800 px-2 py-0.5 text-xs text-fg-500">{items.length}</span>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {items.map((p) => {
+                      const targets = decisionTargets[p.status] ?? []
+                      return (
+                        <div key={p.id}
+                          className="rounded-lg border border-ink-700 bg-ink-950/60 px-3 py-2 text-sm">
+                          <div className="font-medium text-fg-100">{p.title}</div>
+                          <div className="mt-0.5 font-mono text-[13px] text-fg-300">{fmtBRL(p.amountCents)}</div>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-fg-600">
+                            <span className="truncate">{partnerLabel(p.partnerId)}</span>
+                            <span>{fmtDate(p.createdAt)}</span>
+                          </div>
+                          {p.reason && (
+                            <div className="mt-1 text-xs text-fg-500">Motivo: {p.reason}</div>
                           )}
-                          {l.stage !== 'prospect' && (
-                            <button onClick={setStage(l.id, 'won')}
-                              className="rounded border border-ok-400/30 px-2 py-1 text-xs text-ok-400 hover:bg-ok-400/10">
-                              Ganho
-                            </button>
+                          {canDecide && targets.length > 0 && (
+                            <select
+                              value=""
+                              disabled={actingId === p.id}
+                              onChange={decide(p.id)}
+                              className="mt-2 w-full rounded-md border border-ink-600 bg-ink-900 px-2 py-1 text-xs text-fg-300 outline-none focus:border-acc-400/70 disabled:opacity-50"
+                            >
+                              <option value="">Mover para…</option>
+                              {targets.map((t) => (
+                                <option key={t} value={t}>{statusLabels[t]}</option>
+                              ))}
+                            </select>
                           )}
-                          <button onClick={setStage(l.id, 'lost')}
-                            className="rounded border border-bad-400/30 px-2 py-1 text-xs text-bad-400 hover:bg-bad-400/10">
-                            Perdido
-                          </button>
                         </div>
-                      )}
-                    </div>
-                  )
-                })}
-                {items.length === 0 && <p className="text-xs text-fg-600">Sem leads.</p>}
-              </div>
+                      )
+                    })}
+                    {items.length === 0 && <p className="text-xs text-fg-600">Vazio.</p>}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-lg font-medium">Representantes</h2>
+        {canWrite && (
+          <form onSubmit={createRep}
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-4">
+            <Field label="Nome" value={repForm.name}
+              onChange={(e) => setRepForm({ ...repForm, name: e.target.value })} required />
+            <Field label="Código" value={repForm.code}
+              onChange={(e) => setRepForm({ ...repForm, code: e.target.value })} required />
+            <Select label="Parceiro" value={repForm.partnerId}
+              onChange={(e) => setRepForm({ ...repForm, partnerId: e.target.value })}
+              options={partnerOptions} />
+            <div className="flex items-end">
+              <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Adicionar</button>
             </div>
-          ))}
+          </form>
+        )}
+        <div className="mt-4">
+          <DataTable headers={['Nome', 'Código', 'Parceiro', 'Status', 'Criado em']}
+            rows={reps.map((r) => [
+              r.name,
+              r.code,
+              partnerLabel(r.partnerId),
+              <StatusBadge status={r.status} />,
+              fmtDate(r.createdAt),
+            ])}
+            empty="Nenhum representante cadastrado." />
         </div>
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Análise regional</h2>
-        {regionalUnavailable ? (
-          <p className="mt-4 text-sm text-fg-600">Relatório regional indisponível no momento.</p>
-        ) : (
-          <div className="mt-4">
-            <DataTable headers={['Região', 'Leads', 'Ganhos', 'Perdidos', 'Win rate', 'Estágios']}
-              rows={regional.map((r) => [
-                r.region || '—',
-                String(r.total),
-                String(r.won),
-                String(r.lost),
-                fmtWinRate(r),
-                Object.entries(r.stages).map(([s, n]) => `${stageLabels[s] ?? s}: ${n}`).join(' · '),
-              ])}
-              empty="Sem dados regionais." />
-          </div>
-        )}
+        <h2 className="text-lg font-medium">Tarifas ativas</h2>
+        <div className="mt-4">
+          <DataTable headers={['Nome', 'Nível', 'Taxa', 'Fixo', 'Versão']}
+            rows={tariffs.filter((t) => t.active).map((t) => [
+              t.name,
+              `N${t.level}`,
+              `${(t.percentBps / 100).toFixed(2)}%`,
+              fmtBRL(t.fixedCents),
+              `v${t.version}`,
+            ])}
+            empty="Nenhuma tarifa ativa." />
+        </div>
       </section>
     </div>
   )

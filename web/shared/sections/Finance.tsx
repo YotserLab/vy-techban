@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type FeesReport, type Payment, type Receivable, type ReconciliationReport, type SettlementRun, type VolumesReport, type WalletAccount } from '@shared/lib/api'
+import { api, type Anticipation, type Payment, type Receivable, type ReconciliationReport, type SettlementRun, type WalletAccount } from '@shared/lib/api'
 import { DataTable } from '@shared/components/DataTable'
 import { Field, Select } from '@shared/components/Field'
 
 const fmtBRL = (cents: number) =>
   (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-
-const kvRows = (rec?: Record<string, number>): React.ReactNode[][] =>
-  Object.entries(rec ?? {}).map(([k, v]) => [
-    k,
-    typeof v === 'number' ? v.toLocaleString('pt-BR') : JSON.stringify(v),
-  ])
 
 export function Finance({ canWrite }: { canWrite: boolean }) {
   const [payments, setPayments] = useState<Payment[]>([])
@@ -26,9 +20,11 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
   const [settleUpTo, setSettleUpTo] = useState('')
   const [reconPeriod, setReconPeriod] = useState('')
   const [reportPeriod, setReportPeriod] = useState(() => new Date().toISOString().slice(0, 7))
-  const [fees, setFees] = useState<FeesReport | null>(null)
-  const [volumes, setVolumes] = useState<VolumesReport | null>(null)
-  const [reportsLoaded, setReportsLoaded] = useState(false)
+  const [reportData, setReportData] = useState<{
+    payments: Payment[]
+    receivables: Receivable[]
+    anticipations: Anticipation[]
+  } | null>(null)
 
   const loadReceivables = useCallback(async (status = '') => {
     const q = status ? `?status=${encodeURIComponent(status)}` : ''
@@ -164,21 +160,58 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
     }
   }
 
+  // There are no dedicated report endpoints: both reports are derived
+  // client-side from real resources (payments, receivables, anticipations)
+  // filtered by the selected month (YYYY-MM). The sources are fetched
+  // unfiltered so the report is not affected by the receivables UI filter.
   const loadReports = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Reports are still stabilizing: tolerate partial failures and missing fields.
-    const [f, v] = await Promise.allSettled([
-      api<{ report: FeesReport }>(`/api/v1/reports/fees?period=${encodeURIComponent(reportPeriod)}`),
-      api<{ report: VolumesReport }>(`/api/v1/reports/volumes?period=${encodeURIComponent(reportPeriod)}`),
-    ])
-    if (f.status === 'fulfilled') setFees(f.value.report ?? null)
-    if (v.status === 'fulfilled') setVolumes(v.value.report ?? null)
-    setReportsLoaded(true)
-    const failed = [f, v].find((r) => r.status === 'rejected')
-    if (failed && failed.status === 'rejected') {
-      setError(failed.reason instanceof Error ? failed.reason.message : 'Erro ao carregar relatórios')
+    try {
+      const [p, r, a] = await Promise.all([
+        api<{ payments: Payment[] }>('/api/v1/payments'),
+        api<{ receivables: Receivable[] }>('/api/v1/receivables'),
+        api<{ anticipations: Anticipation[] }>('/api/v1/anticipations'),
+      ])
+      setReportData({
+        payments: p.payments ?? [],
+        receivables: r.receivables ?? [],
+        anticipations: a.anticipations ?? [],
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar relatórios')
     }
   }
+
+  const inPeriod = (iso?: string) => (iso ?? '').slice(0, 7) === reportPeriod
+
+  const groupPayments = (key: (p: Payment) => string) =>
+    (reportData?.payments ?? [])
+      .filter((p) => inPeriod(p.createdAt))
+      .reduce<Record<string, { count: number; cents: number }>>((acc, p) => {
+        const k = key(p)
+        acc[k] = { count: (acc[k]?.count ?? 0) + 1, cents: (acc[k]?.cents ?? 0) + p.amountCents }
+        return acc
+      }, {})
+
+  const groupRows = (rec: Record<string, { count: number; cents: number }>): React.ReactNode[][] =>
+    Object.entries(rec)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => [k, String(v.count), fmtBRL(v.cents)])
+
+  const byMethodRows = groupRows(groupPayments((p) => p.method))
+  const byStatusRows = groupRows(groupPayments((p) => p.status))
+
+  const periodReceivables = (reportData?.receivables ?? []).filter((r) => inPeriod(r.dueDate))
+  const settledCents = periodReceivables
+    .filter((r) => r.status === 'settled')
+    .reduce((sum, r) => sum + r.amountCents, 0)
+  const outstandingCents = periodReceivables
+    .filter((r) => r.status !== 'settled')
+    .reduce((sum, r) => sum + r.amountCents, 0)
+
+  const periodAnticipations = (reportData?.anticipations ?? []).filter((a) => inPeriod(a.createdAt))
+  const totalFeeCents = periodAnticipations
+    .reduce((sum, a) => sum + Math.max(0, a.requestedCents - a.netCents), 0)
 
   return (
     <div className="space-y-8">
@@ -376,53 +409,51 @@ export function Finance({ canWrite }: { canWrite: boolean }) {
             Consultar
           </button>
         </form>
-        {reportsLoaded && (
+        {reportData && (
           <div className="mt-4 grid gap-6 lg:grid-cols-2">
             <div>
               <h3 className="text-sm font-medium text-fg-300">
-                Taxas por nível — {fees?.period ?? reportPeriod}
+                Antecipações e taxas — {reportPeriod}
               </h3>
               <div className="mt-3">
-                <DataTable headers={['Nível', 'Volume', 'Taxa']}
-                  rows={(fees?.byLevel ?? []).map((l) => [
-                    String(l.level),
-                    l.amountCents != null ? fmtBRL(l.amountCents) : '—',
-                    l.feeCents != null ? fmtBRL(l.feeCents) : '—',
+                <DataTable headers={['Recebível', 'Solicitado', 'Taxa', '%', 'Líquido', 'Status']}
+                  rows={periodAnticipations.map((a) => [
+                    a.receivableId.slice(0, 8),
+                    fmtBRL(a.requestedCents),
+                    fmtBRL(a.requestedCents - a.netCents),
+                    `${(a.feeBps / 100).toFixed(2)}%`,
+                    fmtBRL(a.netCents),
+                    a.status,
                   ])}
-                  empty="Sem dados de taxas para o período." />
+                  empty="Nenhuma antecipação no período." />
               </div>
-              {fees && (
-                <p className="mt-3 text-sm text-fg-300">
-                  Total de taxas: <span className="font-medium">{fees.totalFeeCents != null ? fmtBRL(fees.totalFeeCents) : '—'}</span>
-                </p>
-              )}
+              <p className="mt-3 text-sm text-fg-300">
+                Total de taxas: <span className="font-medium">{fmtBRL(totalFeeCents)}</span>
+              </p>
             </div>
             <div>
               <h3 className="text-sm font-medium text-fg-300">
-                Volumes — {volumes?.period ?? reportPeriod}
+                Volumes — {reportPeriod}
               </h3>
-              {volumes && (
-                <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                  <span className="text-fg-500">
-                    Liquidado: <span className="font-medium text-ok-400">
-                      {volumes.settledCents != null ? fmtBRL(volumes.settledCents) : '—'}
-                    </span>
-                  </span>
-                  <span className="text-fg-500">
-                    Pendente: <span className="font-medium text-warn-400">
-                      {volumes.outstandingCents != null ? fmtBRL(volumes.outstandingCents) : '—'}
-                    </span>
-                  </span>
-                </div>
-              )}
+              <p className="mt-1 text-xs text-fg-600">
+                Recebíveis com vencimento em {reportPeriod}.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <span className="text-fg-500">
+                  Liquidado: <span className="font-medium text-ok-400">{fmtBRL(settledCents)}</span>
+                </span>
+                <span className="text-fg-500">
+                  Pendente: <span className="font-medium text-warn-400">{fmtBRL(outstandingCents)}</span>
+                </span>
+              </div>
               <div className="mt-3">
-                <DataTable headers={['Método', 'Pagamentos']}
-                  rows={kvRows(volumes?.paymentsByMethod)}
+                <DataTable headers={['Método', 'Pagamentos', 'Total']}
+                  rows={byMethodRows}
                   empty="Sem dados por método." />
               </div>
               <div className="mt-3">
-                <DataTable headers={['Status', 'Pagamentos']}
-                  rows={kvRows(volumes?.paymentsByStatus)}
+                <DataTable headers={['Status', 'Pagamentos', 'Total']}
+                  rows={byStatusRows}
                   empty="Sem dados por status." />
               </div>
             </div>

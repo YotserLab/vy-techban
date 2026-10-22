@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Proposal, type Representative, type Tariff, type AuthorizedLink } from '@shared/lib/api'
+import { api, type Proposal, type Representative, type Tariff, type PaymentLink } from '@shared/lib/api'
 import { DataTable } from '@shared/components/DataTable'
 import { Field, Select } from '@shared/components/Field'
 
@@ -7,12 +7,13 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
   const [reps, setReps] = useState<Representative[]>([])
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [tariffs, setTariffs] = useState<Tariff[]>([])
-  const [links, setLinks] = useState<AuthorizedLink[]>([])
+  const [links, setLinks] = useState<PaymentLink[]>([])
   const [error, setError] = useState<string | null>(null)
   const [repForm, setRepForm] = useState({ name: '', code: '' })
   const [propForm, setPropForm] = useState({ title: '', amountCents: '' })
   const [tariffForm, setTariffForm] = useState({ name: '', level: 0, percentBps: 0, fixedCents: 0 })
-  const [linkForm, setLinkForm] = useState({ scope: 'onboarding', ttlHours: 24 })
+  const [linkForm, setLinkForm] = useState({ kind: 'static', amountCents: '', description: '', maxUses: '', expiresAt: '' })
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -20,7 +21,7 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
         api<{ representatives: Representative[] }>('/api/v1/representatives'),
         api<{ proposals: Proposal[] }>('/api/v1/proposals'),
         api<{ tariffs: Tariff[] }>('/api/v1/tariffs'),
-        api<{ links: AuthorizedLink[] }>('/api/v1/links'),
+        api<{ links: PaymentLink[] }>('/api/v1/payment-links'),
       ])
       setReps(r.representatives ?? [])
       setProposals(p.proposals ?? [])
@@ -50,6 +51,27 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao decidir')
+    }
+  }
+
+  const revokeLink = (id: string) => async () => {
+    try {
+      await api(`/api/v1/payment-links/${id}/revoke`, { method: 'POST' })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao revogar link')
+    }
+  }
+
+  const payUrl = (token: string) => `${window.location.origin}/api/v1/pay/${token}`
+
+  const copyPayLink = async (link: PaymentLink) => {
+    try {
+      await navigator.clipboard.writeText(payUrl(link.token))
+      setCopiedId(link.id)
+      setTimeout(() => setCopiedId((current) => (current === link.id ? null : current)), 2000)
+    } catch {
+      setError('Não foi possível copiar a URL do link')
     }
   }
 
@@ -143,26 +165,61 @@ export function Commercial({ canWrite, canApprove }: { canWrite: boolean; canApp
       </section>
 
       <section>
-        <h2 className="text-lg font-medium">Links autorizados</h2>
+        <h2 className="text-lg font-medium">Links de pagamento</h2>
         {canWrite && (
-          <form onSubmit={submit('/api/v1/links', linkForm, () => setLinkForm({ scope: 'onboarding', ttlHours: 24 }))}
-            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-3">
-            <Select label="Escopo" value={linkForm.scope} onChange={(e) => setLinkForm({ ...linkForm, scope: e.target.value })}
+          <form onSubmit={submit('/api/v1/payment-links',
+            {
+              kind: linkForm.kind,
+              amountCents: Number(linkForm.amountCents),
+              currency: 'BRL',
+              description: linkForm.description || undefined,
+              maxUses: linkForm.maxUses ? Number(linkForm.maxUses) : undefined,
+              expiresAt: linkForm.expiresAt ? new Date(linkForm.expiresAt).toISOString() : undefined,
+            },
+            () => setLinkForm({ kind: 'static', amountCents: '', description: '', maxUses: '', expiresAt: '' }))}
+            className="mt-4 grid gap-4 rounded-xl border border-ink-700 bg-ink-900/50 p-5 sm:grid-cols-2 lg:grid-cols-6">
+            <Select label="Tipo" value={linkForm.kind} onChange={(e) => setLinkForm({ ...linkForm, kind: e.target.value })}
               options={[
-                { value: 'onboarding', label: 'Onboarding' },
-                { value: 'document_upload', label: 'Envio de documentos' },
-                { value: 'contract_sign', label: 'Assinatura' },
+                { value: 'static', label: 'Pagamento único' },
+                { value: 'recurring', label: 'Recorrente' },
               ]} />
-            <Field label="Validade (horas)" type="number" min={1} max={720} value={linkForm.ttlHours}
-              onChange={(e) => setLinkForm({ ...linkForm, ttlHours: Number(e.target.value) })} />
+            <Field label="Valor (centavos)" type="number" min={1} value={linkForm.amountCents}
+              onChange={(e) => setLinkForm({ ...linkForm, amountCents: e.target.value })} required />
+            <Field label="Descrição" value={linkForm.description}
+              onChange={(e) => setLinkForm({ ...linkForm, description: e.target.value })} />
+            <Field label="Usos máximos" type="number" min={1} value={linkForm.maxUses}
+              onChange={(e) => setLinkForm({ ...linkForm, maxUses: e.target.value })} />
+            <Field label="Expira em" type="datetime-local" value={linkForm.expiresAt}
+              onChange={(e) => setLinkForm({ ...linkForm, expiresAt: e.target.value })} />
             <div className="flex items-end">
               <button className="rounded-lg bg-acc-400 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-acc-300">Gerar link</button>
             </div>
           </form>
         )}
         <div className="mt-4">
-          <DataTable headers={['Escopo', 'Token', 'Expira', 'Status']}
-            rows={links.map((l) => [l.scope, l.token.slice(0, 12) + '…', l.expiresAt.slice(0, 10), l.revoked ? 'revogado' : 'ativo'])}
+          <DataTable headers={['Tipo', 'Valor', 'Descrição', 'Usos', 'Expira', 'Status', 'Ações']}
+            rows={links.map((l) => [
+              l.kind === 'recurring' ? 'Recorrente' : 'Pagamento único',
+              fmtBRL(l.amountCents),
+              l.description ?? '—',
+              l.maxUses != null ? `${l.uses ?? 0}/${l.maxUses}` : String(l.uses ?? 0),
+              l.expiresAt ? l.expiresAt.slice(0, 10) : '—',
+              <span className={`rounded px-2 py-0.5 text-xs ${l.active ? 'bg-ok-400/10 text-ok-400' : 'bg-bad-400/10 text-bad-400'}`}>
+                {l.active ? 'ativo' : 'revogado'}
+              </span>,
+              <div className="flex gap-2">
+                <button type="button" onClick={() => copyPayLink(l)}
+                  className="rounded border border-ink-600 px-2 py-1 text-xs text-fg-300 hover:bg-ink-800">
+                  {copiedId === l.id ? 'Copiado!' : 'Copiar URL'}
+                </button>
+                {canWrite && l.active && (
+                  <button type="button" onClick={revokeLink(l.id)}
+                    className="rounded border border-ink-600 px-2 py-1 text-xs text-fg-300 hover:bg-ink-800">
+                    Revogar
+                  </button>
+                )}
+              </div>,
+            ])}
             empty="Nenhum link." />
         </div>
       </section>

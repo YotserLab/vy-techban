@@ -353,3 +353,47 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   upstream, liveness, readiness, dependências falhando, refresh 5s.
 - Validado ao vivo: debit acusou 490ms (anel âmbar real), detail do
   wallet retorna liveness+readiness completos.
+
+## 2026-10-22 (cont.) — Backoffice: Visão geral com métricas reais
+
+- `web/apps/backoffice/src/App.tsx`: removido o fetch de
+  `/api/v1/backoffice/metrics` (endpoint sem serviço — sempre 404).
+  Os StatCards agora contam registros via `Promise.allSettled` em
+  paralelo sobre endpoints reais de lista (`partners`, `persons`,
+  `proposals`, `payments`, `assets`, `audit/events?limit=500`).
+- Falha individual (404/403 por falta de escopo) deixa só aquele card
+  em '—'; loaders definidos em `STAT_LOADERS` (module scope) com
+  envelopes conferidos nas sections e nos routers Go.
+- Bônus: cards "Recebíveis em aberto" (`/api/v1/receivables`,
+  status pending/scheduled/settling/available) e "Links ativos"
+  (`/api/v1/payment-links`, `active === true`).
+- Tipo `Metrics` de `shared/lib/api.ts` ficou sem consumidor
+  (mantido — contrato compartilhado). `npx tsc -b` e
+  `npx eslint apps/backoffice/src/App.tsx` limpos.
+
+## 2026-10-22 (cont.) — Backoffice completado sobre APIs reais (4 agentes)
+
+Sweep de endpoints fake nas sections do backoffice; cada correção
+verificada contra os routers Go antes de codar:
+
+- **CRM.tsx**: `crm/leads` existia, `crm/regional` não — reconstruída
+  como pipeline kanban de propostas (5 status reais do domain:
+  draft/submitted/approved/rejected/cancelled), decisões via
+  POST /proposals/{id}/decision (commercial:approve), representantes,
+  tarifas, parceiros resolvidos por nome.
+- **Finance.tsx**: `reports/fees` e `reports/volumes` inexistentes
+  substituídos por relatórios derivados — volumes por método/status
+  (payments filtrados por período) e "Antecipações e taxas" (taxa
+  implícita = requestedCents - netCents, % = feeBps).
+- **App.tsx overview**: `backoffice/metrics` 404 → 8 Promise.allSettled
+  reais (partners/persons/proposals/payments/assets/audit/receivables/
+  links); 10 StatCards incl. Recebíveis em aberto e Links ativos.
+- **Commercial.tsx**: `/links` → `/payment-links` (kind static|recurring
+  — domain real, não single|multi), copiar URL /pay/{token}, revogar.
+- **Auditoria achou mais 4 quebradas**: Partners (PATCH /partners/{id}
+  → /status real), Operations (campo `replayed`, não `idempotent`),
+  Audit (evento é {stream,seq,subject,payload,receivedAt} — renderizava
+  campos inexistentes; reescrito + CSV client-side), Settings
+  ({refs} não {items}; meta como string). Users e Directory OK.
+- App passa canApprove p/ CRM. tsc/eslint/vitest/build verdes;
+  validado no navegador (kanban + overview reais).
