@@ -236,3 +236,11 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
 - Implementado `GET /api/v1/platform/modules` no gateway: catálogo dos
   17 serviços como módulos (`implemented` quando /readyz responde,
   `planned` caso contrário), autenticado.
+
+## Script e2e-spa.sh
+
+- Novo `scripts/e2e-spa.sh`: replica a sequência exata de chamadas que a
+  SPA faz após login (provisiona tenant+user, login, me, modules) e
+  falha se endpoints críticos de sessão quebrarem; endpoints de canal
+  ausentes viram WARN. Fecha a lacuna de validação que deixou passar o
+  bug de logout por 404 — "a app abre" agora é verificável, não assumido.
