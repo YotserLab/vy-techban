@@ -293,3 +293,21 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   atualizado para o novo chrome (texto do login e e-mail do usuário).
 - Skill `anthropics/skills@frontend-design` instalada e usada como
   guia de direção de arte.
+
+## 2026-10-22 (cont.) — Dois bugs de entrega do frontend corrigidos
+
+- **CSS ausente:** Tailwind v4 auto-detecta fontes a partir do root de
+  cada app (`apps/*`) — `web/shared/` ficava fora do scan, então os
+  utilitários `ink-*/fg-*/acc-*` dos componentes compartilhados não eram
+  emitidos (CSS ~5KB). Fix: `@source "../.."` no `main.css` → 26.8KB,
+  todos os utilitários presentes. Commit 97f869d.
+- **Containers deploy-* com binários velhos:** os serviços do compose
+  rodavam skeletons (criados antes das fases C/D; imagem retagueada mas
+  container nunca recriado) — daí 404 em `/persons`, `/refs`, `/settings`
+  etc. Recriados com `docker rm -f` + `compose up -d --no-deps` (o
+  `--no-deps` evita o recreate do postgres, que o daemon não consegue
+  matar). Resultado: 17/17 upstreams `ready` e todas as rotas de domínio
+  respondendo (persons, proposals, wallet, payments, links, settlement,
+  benefits, products/contracts, audit, whitelabel).
+- Nota operacional: neste sandbox `docker restart` NÃO pega imagem
+  retagueada — precisa rm -f + create.
