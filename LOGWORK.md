@@ -336,3 +336,20 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   agentes usaram tipos locais; alinhar api.ts depois (dívida).
 - Validado no navegador real: sidebar com 6 telas por canal, dados
   reais (contas do wallet, KPIs). tsc/eslint/vitest verdes.
+
+## 2026-10-22 (cont.) — Malha ao vivo: anel de status + modal de detalhe
+
+- `/api/v1/platform/status` agora mede latência de cada probe /readyz e
+  retorna `health: {nome: {status, latencyMs}}` junto ao mapa legado
+  `services` (compatibilidade mantida).
+- Novo `GET /api/v1/platform/status/{nome}` (JWT): liveness + readiness
+  completos do serviço (http, latencyMs, corpo com versão e failed{}).
+- LiveMap: anel interno por nó — verde (ready e <300ms), âmbar
+  (degraded ou latência >300ms = sobrecarregado/falhando), vermelho
+  (down/error/sim-dead), cinza (sem probe: nats/postgres/gateway).
+- Latência em ms exibida sob cada nó; legenda de cores no rodapé.
+- Clique simples mantém kill simulado (delay 220ms para distinguir do
+  duplo clique); duplo clique abre modal com status completo —
+  upstream, liveness, readiness, dependências falhando, refresh 5s.
+- Validado ao vivo: debit acusou 490ms (anel âmbar real), detail do
+  wallet retorna liveness+readiness completos.

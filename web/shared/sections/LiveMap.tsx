@@ -66,17 +66,43 @@ const FLOWS: Flow[] = [
 ]
 
 const CONSUMERS = new Set(['notification', 'audit'])
+const NO_PROBE = new Set(['gateway', 'nats', 'postgres'])
+const SLOW_MS = 300
 const NODE_R = 26
+
+type NodeHealth = { status: string; latencyMs: number }
+type ServiceDetail = {
+  service: string
+  upstream: string
+  liveness: { http: number; latencyMs: number; body: Record<string, unknown> | null }
+  readiness: { http: number; latencyMs: number; body: Record<string, unknown> | null }
+  time: string
+}
+
+// Ring: green = ready and fast, amber = degraded or slow (overloaded /
+// failing dependency), red = down/sim-dead, gray = unprobed.
+function ringColor(id: string, health: Record<string, NodeHealth>, deadSet: Set<string>): string {
+  if (deadSet.has(id)) return '#ef4444'
+  if (NO_PROBE.has(id)) return '#4b5563'
+  const h = health[id]
+  if (!h) return '#4b5563'
+  if (h.status === 'down' || h.status === 'error' || h.status === 'unknown') return '#ef4444'
+  if (h.status === 'degraded' || h.latencyMs > SLOW_MS) return '#f0a840'
+  return '#3dd68c'
+}
 
 export function LiveMap() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const particles = useRef<Particle[]>([])
   const status = useRef<Record<string, string>>({})
+  const health = useRef<Record<string, NodeHealth>>({})
   const dead = useRef<Set<string>>(new Set())
+  const clickTimer = useRef<number>(0)
   const [alive, setAlive] = useState(0)
   const [wsState, setWsState] = useState<'off' | 'on' | 'err'>('off')
   const [hover, setHover] = useState<string | null>(null)
   const [flow, setFlow] = useState<string | null>(null)
+  const [detail, setDetail] = useState<{ id: string; simDead: boolean } | null>(null)
   const nodeAt = useCallback((id: string) => NODES.find((n) => n.id === id)!, [])
 
   const spawn = useCallback((from: string, to: string, color: string, label?: string) => {
@@ -86,8 +112,12 @@ export function LiveMap() {
   // Poll real status from the gateway.
   useEffect(() => {
     let stop = false
-    const tick = () => api<{ services: Record<string, string> }>('/api/v1/platform/status')
-      .then((s) => { if (!stop) status.current = s.services ?? {} })
+    const tick = () => api<{ services: Record<string, string>; health?: Record<string, NodeHealth> }>('/api/v1/platform/status')
+      .then((s) => {
+        if (stop) return
+        status.current = s.services ?? {}
+        health.current = s.health ?? {}
+      })
       .catch(() => {})
     tick()
     const id = setInterval(tick, 5000)
@@ -173,7 +203,7 @@ export function LiveMap() {
       for (const n of NODES) {
         const real = status.current[n.id]
         const isDead = dead.current.has(n.id) || (real && real !== 'ready' && real !== 'up' && real !== 'ok')
-        const unknown = !real && !dead.current.has(n.id) && !['nats', 'postgres'].includes(n.id)
+        const unknown = !real && !dead.current.has(n.id) && !NO_PROBE.has(n.id)
         ctx.beginPath()
         ctx.arc(n.x, n.y, NODE_R, 0, Math.PI * 2)
         ctx.fillStyle = isDead ? '#7f1d1d' : '#1b2030'
@@ -181,10 +211,23 @@ export function LiveMap() {
         ctx.lineWidth = hover === n.id ? 3 : 1.5
         ctx.fill()
         ctx.stroke()
+        // inner ring: live probe status (green ok / amber slow-degraded /
+        // red down / gray unprobed)
+        ctx.beginPath()
+        ctx.arc(n.x, n.y, NODE_R - 8, 0, Math.PI * 2)
+        ctx.strokeStyle = ringColor(n.id, health.current, dead.current)
+        ctx.lineWidth = 3
+        ctx.stroke()
         ctx.fillStyle = isDead ? '#fca5a5' : unknown ? '#97a0b4' : '#e8ecf4'
         ctx.font = '10px ui-monospace, monospace'
         ctx.textAlign = 'center'
         ctx.fillText(n.label, n.x, n.y + 3)
+        const lat = health.current[n.id]?.latencyMs
+        if (!isDead && lat != null && lat >= 0) {
+          ctx.fillStyle = '#6b7488'
+          ctx.font = '8px ui-monospace, monospace'
+          ctx.fillText(`${lat}ms`, n.x, n.y + NODE_R + 11)
+        }
         if (isDead) {
           ctx.fillStyle = '#ef4444'
           ctx.font = '9px ui-monospace, monospace'
@@ -197,19 +240,33 @@ export function LiveMap() {
     return () => cancelAnimationFrame(raf)
   }, [hover, nodeAt])
 
-  const onClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+  const hitNode = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const x = (e.clientX - rect.left) * (e.currentTarget.width / rect.width)
     const y = (e.clientY - rect.top) * (e.currentTarget.height / rect.height)
-    const hit = NODES.find((n) => Math.hypot(n.x - x, n.y - y) < NODE_R)
-    if (hit && !['gateway', 'nats', 'postgres'].includes(hit.id)) {
+    return NODES.find((n) => Math.hypot(n.x - x, n.y - y) < NODE_R)
+  }
+
+  // Single click toggles the simulated kill; the 220ms delay lets a
+  // double click cancel it and open the detail modal instead.
+  const onClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    const hit = hitNode(e)
+    if (!hit || NO_PROBE.has(hit.id)) return
+    window.clearTimeout(clickTimer.current)
+    clickTimer.current = window.setTimeout(() => {
       if (dead.current.has(hit.id)) {
         dead.current.delete(hit.id)
       } else {
         dead.current.add(hit.id)
       }
       setHover((h) => (h === hit.id ? h : hit.id)) // force redraw frame info
-    }
+    }, 220)
+  }, [])
+
+  const onDoubleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    window.clearTimeout(clickTimer.current)
+    const hit = hitNode(e)
+    if (hit) setDetail({ id: hit.id, simDead: dead.current.has(hit.id) })
   }, [])
 
   const onMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -238,15 +295,124 @@ export function LiveMap() {
             {f.name}
           </button>
         ))}
-        <span className="ml-auto self-center text-xs text-fg-600">clique num nó para simular falha</span>
+        <span className="ml-auto self-center text-xs text-fg-600">
+          clique: simular falha · duplo clique: detalhes
+        </span>
       </div>
       <canvas ref={canvasRef} width={800} height={500}
         className="w-full rounded-lg border border-ink-700"
-        onClick={onClick} onMouseMove={onMove} />
-      <p className="text-xs text-fg-600">
-        status real a cada 5s · eventos reais do JetStream via websocket · clique num nó para matar/reviver (simulado)
-      </p>
+        onClick={onClick} onDoubleClick={onDoubleClick} onMouseMove={onMove} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-600">
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full" style={{ background: '#3dd68c' }} /> saudável</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full" style={{ background: '#f0a840' }} /> degradado/lento (&gt;{SLOW_MS}ms)</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full" style={{ background: '#ef4444' }} /> parado</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full" style={{ background: '#4b5563' }} /> sem probe</span>
+        <span className="ml-auto">status real a cada 5s · eventos reais do JetStream via websocket</span>
+      </div>
+      {detail && <NodeDetail id={detail.id} simDead={detail.simDead} onClose={() => setDetail(null)} />}
     </section>
+  )
+}
+
+// NodeDetail is the double-click modal: full liveness + readiness of the
+// service, refreshed every 5s while open.
+function NodeDetail({ id, simDead, onClose }: {
+  id: string
+  simDead: boolean
+  onClose: () => void
+}) {
+  const [data, setData] = useState<ServiceDetail | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const node = NODES.find((n) => n.id === id)!
+  const infra = NO_PROBE.has(id)
+
+  useEffect(() => {
+    if (infra) return
+    let stop = false
+    const load = () => api<ServiceDetail>(`/api/v1/platform/status/${id}`)
+      .then((d) => { if (!stop) { setData(d); setErr(null) } })
+      .catch((e) => { if (!stop) setErr(e instanceof Error ? e.message : 'falha na consulta') })
+    load()
+    const t = setInterval(load, 5000)
+    return () => { stop = true; clearInterval(t) }
+  }, [id, infra])
+
+  const live = data?.liveness.body
+  const ready = data?.readiness.body
+  const failed = (ready?.failed ?? {}) as Record<string, string>
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4" onClick={onClose}>
+      <div className="w-full max-w-md rounded-xl border border-ink-700 bg-ink-900 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="font-mono text-lg font-semibold text-fg-100">{node.label}</h3>
+            <p className="text-xs text-fg-500">{node.kind} · {data?.upstream ?? '—'}</p>
+          </div>
+          <button onClick={onClose} className="rounded border border-ink-600 px-2 py-0.5 text-xs text-fg-500 hover:border-fg-500">✕</button>
+        </div>
+
+        {simDead && <p className="mt-3 rounded border border-bad-400/40 bg-bad-400/10 px-3 py-2 text-xs text-bad-400">falha simulada ativa — o nó aparece parado na malha, mas o serviço real não foi afetado</p>}
+        {infra && <p className="mt-3 text-sm text-fg-500">Nó de infraestrutura — sem probe via gateway. Status inferido pelos checks de readiness dos serviços.</p>}
+        {!infra && err && <p className="mt-3 rounded border border-bad-400/40 bg-bad-400/10 px-3 py-2 text-xs text-bad-400">{err}</p>}
+        {!infra && !err && !data && <p className="mt-3 text-sm text-fg-500">consultando…</p>}
+
+        {data && (
+          <div className="mt-4 space-y-3 text-sm">
+            <Row label="Status">
+              <span className="font-mono" style={{ color: detailColor(data) }}>
+                {detailLabel(data)}
+              </span>
+            </Row>
+            <Row label="Liveness">
+              <span className="font-mono text-fg-100">
+                HTTP {data.liveness.http || '—'} · {data.liveness.latencyMs}ms · {String(live?.status ?? '—')} · v{String(live?.version ?? '?')}
+              </span>
+            </Row>
+            <Row label="Readiness">
+              <span className="font-mono text-fg-100">
+                HTTP {data.readiness.http || '—'} · {data.readiness.latencyMs}ms · {String(ready?.status ?? '—')}
+              </span>
+            </Row>
+            {Object.keys(failed).length > 0 && (
+              <div>
+                <p className="text-xs text-fg-500">dependências falhando</p>
+                <ul className="mt-1 space-y-1">
+                  {Object.entries(failed).map(([dep, why]) => (
+                    <li key={dep} className="rounded bg-bad-400/10 px-2 py-1 font-mono text-xs text-bad-400">
+                      {dep}: {why}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="text-right text-[10px] text-fg-600">atualizado {new Date(data.time).toLocaleTimeString('pt-BR')} · refresh 5s</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Modal aggregate: readiness wins (it reflects dependency checks).
+function detailLabel(d: ServiceDetail): string {
+  const st = d.readiness.body?.status ?? d.liveness.body?.status
+  return `${String(st ?? (d.liveness.http ? 'sem resposta' : 'down'))} · ${d.readiness.latencyMs}ms`
+}
+
+function detailColor(d: ServiceDetail): string {
+  const st = String(d.readiness.body?.status ?? d.liveness.body?.status ?? '')
+  if (st === 'ready' || st === 'ok' || st === 'up') return d.readiness.latencyMs > SLOW_MS ? '#f0a840' : '#3dd68c'
+  if (st === 'degraded') return '#f0a840'
+  return '#ef4444'
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-fg-500">{label}</span>
+      {children}
+    </div>
   )
 }
 

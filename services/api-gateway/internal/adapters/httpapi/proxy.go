@@ -79,6 +79,11 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(path, "/api/v1/platform/status/") {
+		rt.handleServiceStatus(w, r, strings.TrimPrefix(path, "/api/v1/platform/status/"))
+		return
+	}
+
 	if path == "/api/v1/platform/modules" {
 		rt.handlePlatformModules(w, r)
 		return
@@ -154,11 +159,14 @@ func (rt *Router) probe(r *http.Request, base string) string {
 }
 
 // handlePlatformStatus fans out /readyz probes to every upstream and
-// returns the aggregate view (public endpoint).
+// returns the aggregate view (public endpoint). services keeps the
+// legacy string map; health adds per-service probe latency so clients
+// can distinguish ready-but-slow from ready.
 func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
 	type result struct {
-		name   string
-		status string
+		name      string
+		status    string
+		latencyMs int64
 	}
 	ch := make(chan result, len(rt.upstreams))
 	var wg sync.WaitGroup
@@ -168,14 +176,16 @@ func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
 			defer wg.Done()
 			ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
 			defer cancel()
+			start := time.Now()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, u+"/readyz", nil)
 			if err != nil {
-				ch <- result{k, "error"}
+				ch <- result{k, "error", -1}
 				return
 			}
 			resp, err := rt.client.Do(req)
+			ms := time.Since(start).Milliseconds()
 			if err != nil {
-				ch <- result{k, "down"}
+				ch <- result{k, "down", ms}
 				return
 			}
 			defer resp.Body.Close()
@@ -187,15 +197,17 @@ func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
 			if st == "" {
 				st = "unknown"
 			}
-			ch <- result{k, st}
+			ch <- result{k, st, ms}
 		}(key, up.url)
 	}
 	wg.Wait()
 	close(ch)
 	services := map[string]string{}
+	health := map[string]map[string]any{}
 	overall := "ok"
 	for res := range ch {
 		services[res.name] = res.status
+		health[res.name] = map[string]any{"status": res.status, "latencyMs": res.latencyMs}
 		if res.status != "ready" && res.status != "up" && res.status != "ok" {
 			overall = "degraded"
 		}
@@ -204,8 +216,54 @@ func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
 		"service":  "api-gateway",
 		"status":   overall,
 		"services": services,
+		"health":   health,
 		"time":     time.Now().UTC().Format(time.RFC3339),
 	})
+}
+
+// handleServiceStatus returns the full health picture of one upstream:
+// liveness + readiness bodies with probe latency. Authenticated, since
+// it exposes internal dependency details.
+func (rt *Router) handleServiceStatus(w http.ResponseWriter, r *http.Request, name string) {
+	if _, err := platform.ParseToken(rt.jwtSecret, bearer(r)); err != nil {
+		platform.RespondError(w, http.StatusUnauthorized, "missing or invalid token")
+		return
+	}
+	up, ok := rt.upstreams[name]
+	if !ok {
+		platform.RespondError(w, http.StatusNotFound, "unknown service")
+		return
+	}
+	live, liveMs, liveHTTP := rt.probeBody(r, up.url+"/healthz")
+	ready, readyMs, readyHTTP := rt.probeBody(r, up.url+"/readyz")
+	platform.WriteJSON(w, http.StatusOK, map[string]any{
+		"service":   name,
+		"upstream":  up.url,
+		"liveness":  map[string]any{"http": liveHTTP, "latencyMs": liveMs, "body": live},
+		"readiness": map[string]any{"http": readyHTTP, "latencyMs": readyMs, "body": ready},
+		"time":      time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// probeBody GETs an endpoint and returns its decoded JSON body, the
+// latency in ms (-1 on transport error) and the HTTP status code.
+func (rt *Router) probeBody(r *http.Request, endpoint string) (map[string]any, int64, int) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	start := time.Now()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, -1, 0
+	}
+	resp, err := rt.client.Do(req)
+	ms := time.Since(start).Milliseconds()
+	if err != nil {
+		return nil, ms, 0
+	}
+	defer resp.Body.Close()
+	var body map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	return body, ms, resp.StatusCode
 }
 
 func bearer(r *http.Request) string {
