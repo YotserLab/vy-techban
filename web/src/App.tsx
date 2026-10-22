@@ -66,8 +66,12 @@ export function App() {
       setUser(me.user)
       setScopes(me.scopes ?? [])
       setAuthenticated(true)
-      const mods = await api<{ modules: ModuleInfo[] }>('/api/v1/platform/modules')
-      setModules(mods.modules ?? [])
+      try {
+        const mods = await api<{ modules: ModuleInfo[] }>('/api/v1/platform/modules')
+        setModules(mods.modules ?? [])
+      } catch {
+        setModules([])
+      }
       try {
         const m = await api<{ metrics: Metrics }>('/api/v1/backoffice/metrics')
         setMetrics(m.metrics)

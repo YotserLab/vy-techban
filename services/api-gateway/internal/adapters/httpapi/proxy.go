@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +79,11 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if path == "/api/v1/platform/modules" {
+		rt.handlePlatformModules(w, r)
+		return
+	}
+
 	route, ok := domain.RouteFor(path)
 	if !ok {
 		platform.RespondError(w, http.StatusNotFound, "route not found")
@@ -98,6 +104,53 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r.Header.Set("X-Request-Id", requestID(r))
 	up.proxy.ServeHTTP(w, r)
+}
+
+// handlePlatformModules returns the service catalog as the module
+// list the SPA renders — each upstream is a module, marked implemented
+// when its /readyz answers. Requires a valid JWT (the SPA sends one).
+func (rt *Router) handlePlatformModules(w http.ResponseWriter, r *http.Request) {
+	if _, err := platform.ParseToken(rt.jwtSecret, bearer(r)); err != nil {
+		platform.RespondError(w, http.StatusUnauthorized, "missing or invalid token")
+		return
+	}
+	keys := rt.UpstreamKeys()
+	sort.Strings(keys)
+	modules := make([]map[string]any, 0, len(keys))
+	for _, key := range keys {
+		st := "planned"
+		if rt.probe(r, rt.upstreams[key].url) == "ready" {
+			st = "implemented"
+		}
+		modules = append(modules, map[string]any{
+			"id":          key,
+			"label":       key,
+			"status":      st,
+			"description": "microservice",
+		})
+	}
+	platform.WriteJSON(w, http.StatusOK, map[string]any{"modules": modules})
+}
+
+// probe performs a bounded /readyz call and returns the reported status
+// ("" on any failure).
+func (rt *Router) probe(r *http.Request, base string) string {
+	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/readyz", nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := rt.client.Do(req)
+	if err != nil {
+		return "down"
+	}
+	defer resp.Body.Close()
+	var body struct {
+		Status string `json:"status"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	return body.Status
 }
 
 // handlePlatformStatus fans out /readyz probes to every upstream and

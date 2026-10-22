@@ -226,3 +226,13 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
 - Emulador: botões simulam fluxos (Login, Pagamento PIX, Checkout
   público, Settlement, Evento de domínio) com pacotes animados; clique
   num nó mata/revive (simulado).
+
+## Fix — sessão da SPA derrubada por endpoint ausente
+
+- Bug do código portado: `loadSession` chamava
+  `/api/v1/platform/modules` no try principal — o 404 caía no catch e
+  fazia `setToken(null)`, devolvendo o usuário à tela de login após
+  autenticar. Fetch agora tolerante (try próprio, igual a metrics).
+- Implementado `GET /api/v1/platform/modules` no gateway: catálogo dos
+  17 serviços como módulos (`implemented` quando /readyz responde,
+  `planned` caso contrário), autenticado.
