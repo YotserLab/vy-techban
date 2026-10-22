@@ -214,3 +214,15 @@ Registro append-only de trabalho e decisões. Nunca sobrescrever entradas.
   renderizam estado vazio; backlog registrado.
 - Testes: 6 novos testes de breaker/retry (`resilient_test.go`), vitest
   verde, `make lint` + `make test` verdes.
+
+## SPA — Malha ao vivo (LiveMap)
+
+- Nova seção `LiveMap` + aba "Malha ao vivo": canvas React com os 18
+  serviços + NATS + Postgres posicionados por camada.
+- Status real: polling `/api/v1/platform/status` a cada 5s (nó vermelho
+  quando degraded/down).
+- Eventos reais: WS `/api/v1/realtime?token=` — cada evento de domínio
+  vira partícula no barramento (origem→NATS→consumers).
+- Emulador: botões simulam fluxos (Login, Pagamento PIX, Checkout
+  público, Settlement, Evento de domínio) com pacotes animados; clique
+  num nó mata/revive (simulado).

@@ -10,6 +10,7 @@ import { Directory } from './sections/Directory'
 import { Partners } from './sections/Partners'
 import { Users } from './sections/Users'
 import { Audit } from './sections/Audit'
+import { LiveMap } from './sections/LiveMap'
 import { Commercial } from './sections/Commercial'
 import { Finance } from './sections/Finance'
 import { Operations } from './sections/Operations'
@@ -26,10 +27,11 @@ type ModuleInfo = {
   description?: string
 }
 
-type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'portal' | 'superapp'
+type Tab = 'overview' | 'directory' | 'partners' | 'users' | 'audit' | 'commercial' | 'crm' | 'products' | 'finance' | 'operations' | 'settings' | 'portal' | 'superapp' | 'livemap'
 
 const tabs: { id: Tab; label: string; scope?: string }[] = [
   { id: 'overview', label: 'Visão geral' },
+  { id: 'livemap', label: 'Malha ao vivo' },
   { id: 'directory', label: 'Diretório', scope: 'directory:read' },
   { id: 'partners', label: 'Parceiros', scope: 'partners:read' },
   { id: 'users', label: 'Usuários', scope: 'users:read' },
@@ -175,6 +177,7 @@ export function App() {
           {activeTab === 'portal' && <Portal canApprove={hasScope('commercial:approve')} />}
           {activeTab === 'superapp' && <Superapp canWrite={hasScope('wallet:write') || hasScope('support:write')} />}
           {activeTab === 'audit' && <Audit />}
+          {activeTab === 'livemap' && <LiveMap />}
         </main>
       </div>
     </div>
