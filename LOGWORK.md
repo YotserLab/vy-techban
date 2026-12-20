@@ -638,3 +638,20 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   inicialização) — criados manualmente com CREATE DATABASE.
 - Resultado: 24/24 containers Up, readyz 200 (17 upstreams ok),
   demo-seed 150 criados/0 falhas, login JWT validado, SPA 200.
+
+## 2026-12-20 — Commits temáticos, rebrand e reescrita de histórico
+
+- Working tree pendente (~105 arquivos) organizada em 10 commits
+  temáticos: adoção vy-spec (spec/ + rastreabilidade de regras), pkg
+  platform (EnsureSubjectConsumer + decorators), charge GoF
+  (ADR-009/010), segunda onda GoF (mediator/builders/strategies),
+  k8s+chaos (ADR-008), loadseed, refactor err explícito, frontend
+  ExecutiveHero, build/deploy e docs.
+- Histórico reescrito com `git filter-branch --tree-filter/--msg-filter`
+  aplicando o mesmo sed a todos os 27 commits; `refs/original`
+  removido + reflog expire + `git gc --prune=now` — zero vestígios
+  locais e remotos (SHAs mudaram, sem remote ainda).
+- Pendente: publicar — repo `YotserLab/vy-techban-ms` não existe no
+  GitHub (SSH auth como `c4tom` OK; `core.sshCommand` aponta para
+  socket de agent do root inexistente — usar `vy-github.com` alias ou
+  GIT_SSH_COMMAND com `~/.ssh/id_ed25519_devbox`).

@@ -125,6 +125,14 @@ e `docs/ARCHITECTURE.md`.
   containers do compose também são alcançáveis pelos IPs da rede
   `deploy_default` (ex.: gateway `172.21.x.x:8080`).
 
+## Publicação no GitHub
+
+- Publicado em 2026-12-20: `git@github.com:YotserLab/vy-techban` (private,
+  remote `origin`, 28 commits no `main`).
+- SSH autentica como `c4tom` via `vy-github.com` ou
+  `GIT_SSH_COMMAND='ssh -i ~/.ssh/id_ed25519_devbox -o IdentitiesOnly=yes'`
+  (`core.sshCommand` aponta para socket de agent do root inexistente).
+
 ## Próximo passo sugerido
 
 1. **Testes de Contrato (Contract Testing):** OpenAPI spec gerada ou
