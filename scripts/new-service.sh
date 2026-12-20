@@ -242,7 +242,8 @@ func run() error {
 				// Stream prefix must match the subject prefix used by
 				// platform.InsertOutbox calls in the postgres adapter.
 				prefix := strings.TrimSuffix("$NAME", "-service")
-				if err := platform.EnsureStream(ctx, js, prefix); err != nil {
+				err := platform.EnsureStream(ctx, js, prefix)
+				if err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}
 				go (&platform.OutboxRelay{DB: db, JS: js, Log: log}).Run(ctx)

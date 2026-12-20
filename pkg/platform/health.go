@@ -48,7 +48,8 @@ func (h *Health) Readiness(w http.ResponseWriter, r *http.Request) {
 	failed := map[string]string{}
 	for name, check := range h.checks {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		if err := check(ctx); err != nil {
+		err := check(ctx)
+		if err != nil {
 			failed[name] = err.Error()
 		}
 		cancel()

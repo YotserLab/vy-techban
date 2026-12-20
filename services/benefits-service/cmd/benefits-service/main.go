@@ -49,7 +49,8 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "benefits-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
-				if err := platform.EnsureStream(ctx, js, "benefits"); err != nil {
+				err = platform.EnsureStream(ctx, js, "benefits")
+				if err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}
 				go (&platform.OutboxRelay{DB: db, JS: js, Log: log}).Run(ctx)
