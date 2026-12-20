@@ -6,11 +6,11 @@
 # constraints — proposals, payments, links — are re-created per run).
 #
 #   bash scripts/demo-seed.sh [--tenant SLUG]
-#   GATEWAY=http://localhost:18087 PROVIDER_URL=http://localhost:8110 \
+#   GATEWAY=http://localhost:8080 PROVIDER_URL=http://localhost:8110 \
 #     AUTHN_URL=http://localhost:8101 bash scripts/demo-seed.sh
 set -uo pipefail
 
-GW="${GATEWAY:-http://localhost:18087}"
+GW="${GATEWAY:-http://localhost:8080}"
 PROVIDER="${PROVIDER_URL:-http://localhost:8110}"
 AUTHN="${AUTHN_URL:-http://localhost:8101}"
 SLUG="demo"
@@ -232,7 +232,15 @@ ACCS=()
 account() { # label kind personId
   mk "account $1" /api/v1/wallet/accounts \
     "{\"kind\":\"$2\",\"currency\":\"BRL\",\"personId\":\"${3:-}\"}"
-  id=$(jget id); [ -n "$id" ] && ACCS+=("$id")
+  id=$(jget id)
+  if [ -z "$id" ]; then
+    # re-run path: creation conflicts (409) carry no id — recover it from the list
+    req GET "$GW/api/v1/wallet/accounts" ""
+    id=$(printf '%s' "$RESP" | python3 -c "import sys,json;\
+items=json.load(sys.stdin).get('accounts') or [];\
+print(next((a.get('id','') for a in items if a.get('kind')=='$2'), ''))" 2>/dev/null)
+  fi
+  [ -n "$id" ] && ACCS+=("$id")
 }
 account "settlement" "settlement" ""
 account "checking PF" "checking" "${PERS[4]:-}"

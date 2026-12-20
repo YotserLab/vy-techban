@@ -1,6 +1,7 @@
 SERVICES := $(shell ls services 2>/dev/null)
+COMPOSE ?= podman-compose
 
-.PHONY: build test lint infra services down demo demo-reset new-service tidy
+.PHONY: build test lint infra services down demo demo-reset new-service tidy dev k8s-up k8s-down chaos load
 
 build:
 	@for s in $(SERVICES); do \
@@ -16,20 +17,25 @@ lint:
 	@test -z "$$(gofmt -l services pkg cmd 2>/dev/null)" || (gofmt -l services pkg; exit 1)
 
 infra:
-	docker-compose -f deploy/compose.yaml up -d postgres nats otel-collector prometheus grafana jaeger
+	$(COMPOSE) -f deploy/compose.yaml up -d postgres nats otel-collector prometheus grafana jaeger
 
 services:
-	docker-compose -f deploy/compose.yaml up -d --build
+	$(COMPOSE) -f deploy/compose.yaml up -d --build
 
 down:
-	docker-compose -f deploy/compose.yaml down
+	$(COMPOSE) -f deploy/compose.yaml down
+
+# Sobe o ambiente de desenvolvimento completo em containers (infra + servicos,
+# sem seed). Use `make demo` para subir com o tenant demo populado.
+dev: infra services
+	@echo "stack dev no ar; gateway em http://localhost:8080 — 'make demo' semeia o tenant Aurora Pay"
 
 # Sobe a stack e popula o tenant demo (Aurora Pay). Aguarda /readyz do
 # gateway responder 200 (retry até ~90s) antes de rodar o seed.
 demo: services
 	@echo "aguardando gateway /readyz..."
 	@ok=0; for i in $$(seq 1 45); do \
-		code=$$(curl -s -o /dev/null -w '%{http_code}' "$${GATEWAY:-http://localhost:18087}/readyz"); \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' "$${GATEWAY:-http://localhost:8080}/readyz"); \
 		[ "$$code" = "200" ] && { ok=1; break; }; \
 		sleep 2; \
 	done; \
@@ -47,3 +53,20 @@ new-service:
 
 tidy:
 	go mod tidy
+
+k8s-up:
+	bash scripts/k8s-cluster.sh
+
+k8s-down:
+	kubectl delete -k deploy/k8s/ --ignore-not-found=true
+
+chaos:
+	bash scripts/run-chaos.sh all
+
+TOTAL ?= 1000
+WORKERS ?= 16
+
+# Carga/chaos escalonável pela API do gateway (docs/LOADTESTING.md).
+load:
+	go build -o bin/loadseed ./cmd/loadseed
+	./bin/loadseed -total $(TOTAL) -workers $(WORKERS)

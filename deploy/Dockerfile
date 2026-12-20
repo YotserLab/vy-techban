@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Multi-service image: build arg SERVICE selects services/<name>.
-FROM golang:1.27-alpine AS build
+FROM docker.io/library/golang:1.27-alpine AS build
 ARG SERVICE
 WORKDIR /src
 COPY go.mod go.sum ./

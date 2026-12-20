@@ -3,10 +3,10 @@
 # login, so "the app opens" is verified, not assumed. Fails if any
 # session-critical endpoint breaks; warns on channel-endpoint gaps.
 #
-#   GATEWAY=http://localhost:18087 PROVIDER_URL=http://172.21.0.22:8110 \
+#   GATEWAY=http://localhost:8080 PROVIDER_URL=http://172.21.0.22:8110 \
 #     AUTHN_URL=http://172.21.0.42:8101 bash scripts/e2e-spa.sh
 set -u
-GW="${GATEWAY:-http://localhost:18087}"
+GW="${GATEWAY:-http://localhost:8080}"
 PROVIDER="${PROVIDER_URL:-http://localhost:8110}"
 AUTHN="${AUTHN_URL:-http://localhost:8101}"
 SLUG="spa-e2e-$(date +%s)"
