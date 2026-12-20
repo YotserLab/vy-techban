@@ -1,6 +1,19 @@
 SERVICES := $(shell ls services 2>/dev/null)
 COMPOSE ?= podman-compose
 
+# Host onde os containers rodam: localhost ou o hostname de DOCKER_HOST
+# quando remoto (tcp://192.168.x.x:2375 -> 192.168.x.x). Permite que o
+# seed e a sonda de /readyz alcancem um daemon remoto sem export manual.
+ifneq ($(filter tcp://%,$(DOCKER_HOST)),)
+DOCKER_HOSTNAME := $(firstword $(subst :, ,$(patsubst tcp://%,%,$(DOCKER_HOST))))
+else
+DOCKER_HOSTNAME := localhost
+endif
+GATEWAY ?= http://$(DOCKER_HOSTNAME):8080
+PROVIDER_URL ?= http://$(DOCKER_HOSTNAME):8110
+AUTHN_URL ?= http://$(DOCKER_HOSTNAME):8101
+export GATEWAY PROVIDER_URL AUTHN_URL
+
 .PHONY: build test lint infra services down demo demo-reset new-service tidy dev k8s-up k8s-down chaos load
 
 build:
@@ -35,7 +48,7 @@ dev: infra services
 demo: services
 	@echo "aguardando gateway /readyz..."
 	@ok=0; for i in $$(seq 1 45); do \
-		code=$$(curl -s -o /dev/null -w '%{http_code}' "$${GATEWAY:-http://localhost:8080}/readyz"); \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' "$(GATEWAY)/readyz"); \
 		[ "$$code" = "200" ] && { ok=1; break; }; \
 		sleep 2; \
 	done; \
