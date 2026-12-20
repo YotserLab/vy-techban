@@ -126,6 +126,7 @@ func (f *fakeStore) SetLeadStage(_ context.Context, providerID, id, stage, at st
 	return nil
 }
 
+// COM-R01
 func TestCreateRepresentative(t *testing.T) {
 	s := NewService(newFakeStore())
 	r, err := s.CreateRepresentative(context.Background(), "prv1", "", "", "Ana", "REP-01")
@@ -137,6 +138,7 @@ func TestCreateRepresentative(t *testing.T) {
 	}
 }
 
+// COM-R02
 func TestRepresentativeUniqueCodePerTenant(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -151,6 +153,7 @@ func TestRepresentativeUniqueCodePerTenant(t *testing.T) {
 	}
 }
 
+// COM-R03, COM-R04, COM-R05
 func TestProposalDecisionFlow(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -172,6 +175,7 @@ func TestProposalDecisionFlow(t *testing.T) {
 	}
 }
 
+// COM-R04, COM-R05
 func TestDecideProposalGuards(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -189,6 +193,7 @@ func TestDecideProposalGuards(t *testing.T) {
 	}
 }
 
+// COM-R06, COM-R07
 func TestCreateTariffValidation(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -223,6 +228,7 @@ func TestCreateTariffValidation(t *testing.T) {
 	}
 }
 
+// COM-R08, COM-R09
 func TestLeadLifecycle(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -242,5 +248,22 @@ func TestLeadLifecycle(t *testing.T) {
 	}
 	if err := s.SetLeadStage(ctx, "prv1", "nope", "won"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing: want ErrNotFound, got %v", err)
+	}
+}
+
+// COM-R03
+func TestProposalBuilderRejectsInvalidAggregate(t *testing.T) {
+	if _, err := NewProposalBuilder("", "title").Build(); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("empty provider: err = %v, want ErrInvalidInput", err)
+	}
+	if _, err := NewProposalBuilder("prov", "   ").Build(); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("blank title: err = %v, want ErrInvalidInput", err)
+	}
+	p, err := NewProposalBuilder("prov", "  Tariff exception  ").Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Title != "Tariff exception" || p.Status != "submitted" || p.ID == "" {
+		t.Errorf("built proposal = %+v", p)
 	}
 }

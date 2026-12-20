@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/yotserlab/vy-techban-ms/pkg/platform"
 )
 
 var (
@@ -72,12 +70,20 @@ type PersonChecker interface {
 
 // Service implements the products use cases.
 type Service struct {
-	store   Store
-	persons PersonChecker
+	store       Store
+	persons     PersonChecker
+	feeStrategy ProductFeeStrategy
 }
 
 func NewService(store Store, persons PersonChecker) *Service {
-	return &Service{store: store, persons: persons}
+	return NewServiceWithFeeStrategy(store, persons, nil)
+}
+
+func NewServiceWithFeeStrategy(store Store, persons PersonChecker, strategy ProductFeeStrategy) *Service {
+	if strategy == nil {
+		strategy = NewStaticProductFeeStrategy(kindFeeBps)
+	}
+	return &Service{store: store, persons: persons, feeStrategy: strategy}
 }
 
 func (s *Service) Status(ctx context.Context) (map[string]string, error) {
@@ -93,14 +99,16 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 // QuoteProduct returns a deterministic sandbox quote: premium =
 // amount * feeBps / 10000, reference = sha256(personID|amount).
 func (s *Service) QuoteProduct(_ context.Context, kind, personID string, amountCents int64) (*Quote, error) {
-	fee, ok := kindFeeBps[kind]
+	// PRD-R01, PRD-R02
+	fee, ok := s.feeStrategy.FeeBps(kind, amountCents)
 	if !ok || amountCents <= 0 {
 		return nil, ErrInvalidInput
 	}
 	return &Quote{
 		Kind: kind, AmountCents: amountCents, FeeBps: fee,
 		PremiumCents: amountCents * fee / 10000, Currency: "BRL",
-		Reference: sandboxReference(kind[:3], personID, amountCents),
+		// PRD-R03
+		Reference: sandboxReference(kindPrefix(kind), personID, amountCents),
 		Sandbox:   true,
 	}, nil
 }
@@ -108,21 +116,17 @@ func (s *Service) QuoteProduct(_ context.Context, kind, personID string, amountC
 // IssueContract derives a deterministic issue reference from a quote
 // (sandbox issuance — never a real provider call).
 func (s *Service) IssueContract(_ context.Context, q Quote) (string, error) {
+	// PRD-R04
 	if q.AmountCents <= 0 || q.Reference == "" {
 		return "", ErrInvalidInput
 	}
-	return sandboxReference(q.Kind[:3]+"-issue", q.Reference, q.AmountCents), nil
+	return sandboxReference(kindPrefix(q.Kind)+"-issue", q.Reference, q.AmountCents), nil
 }
 
 // CreateContract records a contract in "quoted" status; when personID is
 // given it must exist in the tenant (person-service internal lookup).
 func (s *Service) CreateContract(ctx context.Context, providerID, kind, personID, externalRef string, premiumCents *int64) (*Contract, error) {
-	if providerID == "" || !contractKinds[kind] {
-		return nil, ErrInvalidInput
-	}
-	if premiumCents != nil && *premiumCents < 0 {
-		return nil, ErrInvalidInput
-	}
+	// PRD-R06
 	if personID != "" {
 		ok, err := s.persons.PersonExists(ctx, providerID, personID)
 		if err != nil {
@@ -132,10 +136,13 @@ func (s *Service) CreateContract(ctx context.Context, providerID, kind, personID
 			return nil, ErrNotFound
 		}
 	}
-	c := &Contract{
-		ID: platform.NewID(), ProviderID: providerID, Kind: kind,
-		PersonID: personID, ExternalRef: externalRef, Status: "quoted",
-		PremiumCents: premiumCents, CreatedAt: nowRFC3339(),
+	c, err := NewContractBuilder(providerID, kind).
+		WithPerson(personID).
+		WithExternalRef(externalRef).
+		WithPremiumCents(premiumCents).
+		Build()
+	if err != nil {
+		return nil, err
 	}
 	if err := s.store.CreateContract(ctx, c); err != nil {
 		return nil, err
@@ -150,6 +157,13 @@ func (s *Service) ListContracts(ctx context.Context, providerID, kind string) ([
 // CancelContract transitions quoted|active → cancelled (monolith rule).
 func (s *Service) CancelContract(ctx context.Context, providerID, id string) error {
 	return s.store.CancelContract(ctx, providerID, id)
+}
+
+func kindPrefix(kind string) string {
+	if len(kind) < 3 {
+		return kind
+	}
+	return kind[:3]
 }
 
 // sandboxReference derives a deterministic external reference so

@@ -108,13 +108,23 @@ type ChargePayment struct {
 
 // Service implements the settlement use cases.
 type Service struct {
-	store  Store
-	wallet WalletCreditor
-	charge ChargeReader
+	store       Store
+	feeStrategy AnticipationFeeStrategy
+	mediator    *SettlementMediator
 }
 
 func NewService(store Store, wallet WalletCreditor, charge ChargeReader) *Service {
-	return &Service{store: store, wallet: wallet, charge: charge}
+	return NewServiceWithAnticipationFeeStrategy(store, wallet, charge, nil)
+}
+
+func NewServiceWithAnticipationFeeStrategy(store Store, wallet WalletCreditor, charge ChargeReader, strategy AnticipationFeeStrategy) *Service {
+	if strategy == nil {
+		strategy = LinearAnticipationFeeStrategy{}
+	}
+	return &Service{
+		store: store, feeStrategy: strategy,
+		mediator: NewSettlementMediator(store, wallet, charge),
+	}
 }
 
 func (s *Service) Status(ctx context.Context) (map[string]string, error) {
@@ -128,6 +138,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 }
 
 func (s *Service) CreateReceivable(ctx context.Context, providerID, accountID, paymentID string, amountCents int64, dueDate string) (*Receivable, error) {
+	// SET-R01
 	if providerID == "" || accountID == "" || amountCents <= 0 || dueDate == "" {
 		return nil, ErrInvalidInput
 	}
@@ -146,7 +157,7 @@ func (s *Service) ListReceivables(ctx context.Context, providerID, status string
 	return s.store.ListReceivables(ctx, providerID, status)
 }
 
-// RunSettlement settles due receivables. Saga per receivable:
+// SET-R02, SET-R03, SET-R04, SET-R05, SET-R06: RunSettlement settles due receivables. Saga per receivable:
 // claim (scheduled→settling) → credit wallet → confirm (settling→settled).
 // A failed credit reverts to scheduled; a crash leaves 'settling' visible
 // for reconciliation/ops — the saga gap is documented, not hidden.
@@ -157,29 +168,13 @@ func (s *Service) RunSettlement(ctx context.Context, providerID, upTo, actorID s
 	run := &SettlementRun{
 		ID: platform.NewID(), ProviderID: providerID, UpTo: upTo, CreatedAt: nowRFC3339(),
 	}
-	due, err := s.store.DueReceivables(ctx, providerID, upTo)
+	count, cents, err := s.mediator.SettleDue(ctx, providerID, upTo)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range due {
-		claimed, err := s.store.ClaimReceivable(ctx, r.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !claimed {
-			continue // claimed by a concurrent run
-		}
-		if err := s.wallet.PostEntry(ctx, providerID, r.AccountID, "credit",
-			r.AmountCents, "settlement:"+r.ID, r.PaymentID); err != nil {
-			_ = s.store.UnclaimReceivable(ctx, r.ID)
-			return nil, err
-		}
-		if err := s.store.SettleReceivable(ctx, providerID, r.ID); err != nil {
-			return nil, err
-		}
-		run.SettledCount++
-		run.SettledCents += r.AmountCents
-	}
+	run.SettledCount = count
+	run.SettledCents = cents
+	// SET-R06
 	if err := s.store.InsertRun(ctx, run, actorID); err != nil {
 		return nil, err
 	}
@@ -190,9 +185,10 @@ func (s *Service) ListRuns(ctx context.Context, providerID string) ([]Settlement
 	return s.store.ListRuns(ctx, providerID)
 }
 
-// CreateAnticipation records a simulation — receivable must be scheduled;
+// SET-R10: CreateAnticipation records a simulation — receivable must be scheduled;
 // net = requested - requested*feeBps/10000. Never executes an advance.
 func (s *Service) CreateAnticipation(ctx context.Context, providerID, receivableID string, requestedCents, feeBps int64) (*AnticipationRequest, error) {
+	// SET-R07
 	if receivableID == "" || requestedCents <= 0 || feeBps < 0 || feeBps > 10000 {
 		return nil, ErrInvalidInput
 	}
@@ -200,13 +196,15 @@ func (s *Service) CreateAnticipation(ctx context.Context, providerID, receivable
 	if err != nil {
 		return nil, err
 	}
+	// SET-R07
 	if status != "scheduled" {
 		return nil, ErrInvalidTransition
 	}
 	a := &AnticipationRequest{
 		ID: platform.NewID(), ProviderID: providerID, ReceivableID: receivableID,
 		RequestedCents: requestedCents, FeeBps: feeBps,
-		NetCents: requestedCents - requestedCents*feeBps/10000,
+		// SET-R08
+		NetCents: s.feeStrategy.NetCents(requestedCents, feeBps),
 		Status:   "simulated", CreatedAt: nowRFC3339(),
 	}
 	if err := s.store.InsertAnticipation(ctx, a); err != nil {
@@ -219,33 +217,13 @@ func (s *Service) ListAnticipations(ctx context.Context, providerID string) ([]A
 	return s.store.ListAnticipations(ctx, providerID)
 }
 
-// RunReconciliation compares captured payments (charge-service) against
+// SET-R09: RunReconciliation compares captured payments (charge-service) against
 // settled receivables (this service) and persists a reproducible report.
 func (s *Service) RunReconciliation(ctx context.Context, providerID, period, actorID string) (*ReconciliationReport, error) {
 	rep := &ReconciliationReport{ID: platform.NewID(), Period: period, CreatedAt: nowRFC3339()}
-	captured, err := s.charge.ListPayments(ctx, providerID, "captured")
-	if err != nil {
+	if err := s.mediator.ReconcileCharges(ctx, providerID, rep); err != nil {
 		return nil, err
 	}
-	ids := make([]string, 0, len(captured))
-	for _, p := range captured {
-		rep.CapturedCents += p.AmountCents
-		ids = append(ids, p.ID)
-	}
-	rep.SettledCents, err = s.store.SettledCents(ctx, providerID)
-	if err != nil {
-		return nil, err
-	}
-	linked, err := s.store.PaymentIDsWithReceivable(ctx, providerID, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range ids {
-		if !linked[id] {
-			rep.DivergentCount++
-		}
-	}
-	rep.Details = "captured payments without receivable"
 	if err := s.store.InsertReport(ctx, rep, providerID, actorID); err != nil {
 		return nil, err
 	}

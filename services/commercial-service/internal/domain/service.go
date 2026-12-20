@@ -75,7 +75,7 @@ type Lead struct {
 	UpdatedAt  string `json:"updatedAt"`
 }
 
-// proposalSources maps a decision to the statuses it can be applied
+// COM-R04: proposalSources maps a decision to the statuses it can be applied
 // from (monolith rule: draft -> submitted|cancelled;
 // submitted -> approved|rejected|cancelled).
 var proposalSources = map[string][]string{
@@ -134,6 +134,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 
 func (s *Service) CreateRepresentative(ctx context.Context, providerID, partnerID, userID, name, code string) (*Representative, error) {
 	name, code = strings.TrimSpace(name), strings.TrimSpace(code)
+	// COM-R01
 	if providerID == "" || name == "" || code == "" {
 		return nil, ErrInvalidInput
 	}
@@ -152,15 +153,14 @@ func (s *Service) ListRepresentatives(ctx context.Context, providerID string) ([
 }
 
 func (s *Service) CreateProposal(ctx context.Context, providerID, partnerID, personID, title string, amountCents *int64, createdBy string) (*Proposal, error) {
-	title = strings.TrimSpace(title)
-	if providerID == "" || title == "" {
-		return nil, ErrInvalidInput
-	}
-	now := nowRFC3339()
-	p := &Proposal{
-		ID: platform.NewID(), ProviderID: providerID, PartnerID: partnerID,
-		PersonID: personID, Title: title, AmountCents: amountCents,
-		Status: "submitted", CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now,
+	p, err := NewProposalBuilder(providerID, title).
+		WithPartner(partnerID).
+		WithPerson(personID).
+		WithAmountCents(amountCents).
+		CreatedBy(createdBy).
+		Build()
+	if err != nil {
+		return nil, err
 	}
 	if err := s.store.CreateProposal(ctx, p); err != nil {
 		return nil, err
@@ -176,6 +176,7 @@ func (s *Service) ListProposals(ctx context.Context, providerID, status string) 
 // statuses are enforced atomically by the store (single conditional
 // UPDATE) so a double decision cannot race through.
 func (s *Service) DecideProposal(ctx context.Context, providerID, id, status, actorID, reason string) error {
+	// COM-R04, COM-R05
 	from, ok := proposalSources[status]
 	if !ok {
 		return ErrInvalidInput
@@ -185,6 +186,7 @@ func (s *Service) DecideProposal(ctx context.Context, providerID, id, status, ac
 
 func (s *Service) CreateTariff(ctx context.Context, providerID, partnerID, name string, level, percentBps, fixedCents, version int) (*Tariff, error) {
 	name = strings.TrimSpace(name)
+	// COM-R06
 	if providerID == "" || name == "" || level < 0 || percentBps < 0 || percentBps > 10000 || fixedCents < 0 {
 		return nil, ErrInvalidInput
 	}
@@ -208,6 +210,7 @@ func (s *Service) ListTariffs(ctx context.Context, providerID string) ([]Tariff,
 
 func (s *Service) CreateLead(ctx context.Context, providerID, partnerID, name, region, notes, ownerID string) (*Lead, error) {
 	name = strings.TrimSpace(name)
+	// COM-R08
 	if providerID == "" || name == "" {
 		return nil, ErrInvalidInput
 	}
@@ -228,6 +231,7 @@ func (s *Service) ListLeads(ctx context.Context, providerID, stage string) ([]Le
 }
 
 func (s *Service) SetLeadStage(ctx context.Context, providerID, id, stage string) error {
+	// COM-R09
 	if !leadStages[stage] {
 		return ErrInvalidInput
 	}
