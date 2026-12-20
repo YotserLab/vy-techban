@@ -104,7 +104,7 @@ func TestResilientClientPostDoesNotRetryByDefault(t *testing.T) {
 	defer srv.Close()
 
 	rc := NewResilientClient("test")
-	rc.backoff = time.Millisecond
+	rc.retryPolicy.backoff = time.Millisecond
 	_ = rc.DoJSON(context.Background(), http.MethodPost, srv.URL, map[string]int{"a": 1}, nil)
 	if calls != 1 {
 		t.Fatalf("POST calls = %d, want 1 (not assumed idempotent)", calls)
@@ -124,7 +124,7 @@ func TestResilientClientOpenCircuitShortCircuits(t *testing.T) {
 	defer srv.Close()
 
 	rc := NewResilientClient("test")
-	rc.backoff = time.Millisecond
+	rc.retryPolicy.backoff = time.Millisecond
 	for i := 0; i < 5; i++ { // breaker threshold
 		_ = rc.DoJSON(context.Background(), http.MethodGet, srv.URL, nil, nil)
 	}
@@ -135,5 +135,40 @@ func TestResilientClientOpenCircuitShortCircuits(t *testing.T) {
 	}
 	if atomic.LoadInt64(&calls) != before {
 		t.Fatal("open circuit must not reach the upstream")
+	}
+}
+
+type scriptedTransport struct {
+	calls int
+	err   error
+}
+
+func (t *scriptedTransport) DoJSON(ctx context.Context, method, url string, in, out any) error {
+	t.calls++
+	return t.err
+}
+
+// SET-R04
+func TestResilienceDecoratorsComposeRetryAndCircuit(t *testing.T) {
+	breaker := NewBreaker(2, 20*time.Millisecond)
+	transport := &scriptedTransport{err: errors.New("transport down")}
+	circuit := CircuitBreakerDecorator{wrapped: transport, breaker: breaker}
+	policy := &RetryPolicy{backoff: time.Millisecond}
+	retry := RetryDecorator{wrapped: circuit, attempts: 2, retryPolicy: policy}
+	if err := retry.DoJSON(context.Background(), http.MethodGet, "http://example.invalid", nil, nil); err == nil {
+		t.Fatal("expected transport error")
+	}
+	if transport.calls != 2 {
+		t.Errorf("transport calls = %d, want 2 retry-bounded attempts", transport.calls)
+	}
+	if breaker.State() != "open" {
+		t.Errorf("breaker state = %q, want open after bounded retriable failures", breaker.State())
+	}
+	before := transport.calls
+	if err := retry.DoJSON(context.Background(), http.MethodGet, "http://example.invalid", nil, nil); !errors.Is(err, ErrOpenCircuit) {
+		t.Fatalf("open circuit error = %v, want ErrOpenCircuit", err)
+	}
+	if transport.calls != before {
+		t.Errorf("open circuit reached transport: calls %d -> %d", before, transport.calls)
 	}
 }

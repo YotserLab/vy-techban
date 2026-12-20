@@ -110,16 +110,14 @@ func registerResilienceMetrics() {
 	})
 }
 
-// ResilientClient wraps the shared HTTP client with retries
-// (exponential backoff + jitter) and a circuit breaker scoped to one
-// upstream. Metrics feed `vyms_upstream_calls_total` and
-// `vyms_upstream_circuit_open`.
+// ResilientClient composes the shared HTTP transport with decorator
+// wrappers for circuit breaking, bounded retries and logical-call metrics.
 type ResilientClient struct {
-	http     *http.Client
-	breaker  *Breaker
-	upstream string
-	attempts int // max attempts for retriable calls
-	backoff  time.Duration
+	once        JSONTransport
+	retried     JSONTransport
+	retryPolicy *RetryPolicy
+	breaker     *Breaker
+	upstream    string
 }
 
 // NewResilientClient returns a client for calls to `upstream` (label
@@ -127,12 +125,18 @@ type ResilientClient struct {
 // opens after 5 consecutive failures and cools down for 10s.
 func NewResilientClient(upstream string) *ResilientClient {
 	registerResilienceMetrics()
+	breaker := NewBreaker(5, 10*time.Second)
+	base := baseJSONTransport{http: HTTPClient()}
+	circuit := CircuitBreakerDecorator{wrapped: base, breaker: breaker}
+	policy := &RetryPolicy{backoff: 100 * time.Millisecond}
+	onceRetry := RetryDecorator{wrapped: circuit, attempts: 1, retryPolicy: policy}
+	retriedRetry := RetryDecorator{wrapped: circuit, attempts: 3, retryPolicy: policy}
 	return &ResilientClient{
-		http:     HTTPClient(),
-		breaker:  NewBreaker(5, 10*time.Second),
-		upstream: upstream,
-		attempts: 3,
-		backoff:  100 * time.Millisecond,
+		once:        MetricsDecorator{wrapped: onceRetry, upstream: upstream, breaker: breaker},
+		retried:     MetricsDecorator{wrapped: retriedRetry, upstream: upstream, breaker: breaker},
+		retryPolicy: policy,
+		breaker:     breaker,
+		upstream:    upstream,
 	}
 }
 
@@ -140,51 +144,17 @@ func NewResilientClient(upstream string) *ResilientClient {
 // errors and 5xx/429; other methods get a single attempt (side effects
 // may not be idempotent) but still pass through the breaker.
 func (rc *ResilientClient) DoJSON(ctx context.Context, method, url string, in, out any) error {
-	attempts := 1
 	if method == http.MethodGet || method == http.MethodHead {
-		attempts = rc.attempts
+		return rc.retried.DoJSON(ctx, method, url, in, out)
 	}
-	return rc.call(ctx, method, url, in, out, attempts)
+	return rc.once.DoJSON(ctx, method, url, in, out)
 }
 
 // DoJSONIdempotent retries any method — use only when the call is
 // idempotent by contract (e.g. an idempotency key or a deduplicated
 // ledger posting).
 func (rc *ResilientClient) DoJSONIdempotent(ctx context.Context, method, url string, in, out any) error {
-	return rc.call(ctx, method, url, in, out, rc.attempts)
-}
-
-func (rc *ResilientClient) call(ctx context.Context, method, url string, in, out any, attempts int) error {
-	var lastErr error
-	for i := 0; i < attempts; i++ {
-		if i > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(jitteredBackoff(rc.backoff, i)):
-			}
-		}
-		if !rc.breaker.Allow() {
-			upstreamCalls.WithLabelValues(rc.upstream, "circuit_rejected").Inc()
-			upstreamCircuit.WithLabelValues(rc.upstream).Set(1)
-			return ErrOpenCircuit
-		}
-		lastErr = doJSONOnce(ctx, rc.http, method, url, in, out)
-		if lastErr == nil {
-			rc.breaker.Success()
-			upstreamCalls.WithLabelValues(rc.upstream, "ok").Inc()
-			upstreamCircuit.WithLabelValues(rc.upstream).Set(0)
-			return nil
-		}
-		if !retriable(lastErr) {
-			upstreamCalls.WithLabelValues(rc.upstream, "client_error").Inc()
-			return lastErr // 4xx: upstream answered — count as healthy
-		}
-		rc.breaker.Failure()
-	}
-	upstreamCalls.WithLabelValues(rc.upstream, "error").Inc()
-	upstreamCircuit.WithLabelValues(rc.upstream).Set(boolToFloat(rc.breaker.State() == "open"))
-	return lastErr
+	return rc.retried.DoJSON(ctx, method, url, in, out)
 }
 
 // retriable reports whether the failure is worth another attempt:

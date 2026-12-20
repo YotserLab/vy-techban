@@ -59,13 +59,23 @@ func EnsureStream(ctx context.Context, js jetstream.JetStream, prefix string) er
 // at boot for every stream they follow; a missing stream returns an
 // error the caller should log and retry/skip, not crash on.
 func EnsureConsumer(ctx context.Context, js jetstream.JetStream, stream, durable string) (jetstream.Consumer, error) {
+	return ensureConsumer(ctx, js, stream, durable, ">")
+}
+
+// EnsureSubjectConsumer idempotently provisions a durable pull consumer for
+// one filtered subject inside an existing service-owned stream.
+func EnsureSubjectConsumer(ctx context.Context, js jetstream.JetStream, stream, durable, filterSubject string) (jetstream.Consumer, error) {
+	return ensureConsumer(ctx, js, stream, durable, filterSubject)
+}
+
+func ensureConsumer(ctx context.Context, js jetstream.JetStream, stream, durable, filterSubject string) (jetstream.Consumer, error) {
 	s, err := js.Stream(ctx, stream)
 	if err != nil {
 		return nil, fmt.Errorf("stream %s: %w", stream, err)
 	}
 	c, err := s.CreateOrUpdateConsumer(ctx, jetstream.ConsumerConfig{
 		Durable:       durable,
-		FilterSubject: ">",
+		FilterSubject: filterSubject,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 	})
 	if err != nil {
