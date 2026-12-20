@@ -45,7 +45,7 @@ separados), não apenas de pacote.
 | commercial-service | domínio | representatives, proposals, tariffs, offers, crm_leads | `commercial` |
 | equipment-service | domínio | assets, terminals POS/SmartPOS | `equipment` |
 | wallet-service | domínio | accounts, ledger entries | `wallet` |
-| charge-service | domínio | payments, captures idempotentes | `charge` |
+| charge-service | domínio | payments, captures e estornos sandbox idempotentes | `charge` |
 | debit-service | domínio | recurring_debits | `debit` |
 | vault-service | domínio | tokenização (Cofre PCI) — sandbox | `vault` |
 | benefits-service | domínio | points, plans (TechBanMais) | `benefits` |
@@ -64,12 +64,48 @@ fundidos depois; a granularidade fina é proposital para o estudo.
 - **Externo → borda:** HTTPS REST. O gateway é o único ponto de entrada.
 - **Borda → domínio:** REST interno com timeout + retry + circuit breaker.
   gRPC interno é decisão aberta (ADR-006).
-- **Assíncrono:** NATS JetStream. Convenção de subjects:
-  `<dominio>.<entidade>.<evento>` (ex.: `charge.payment.captured`).
+- **Assíncrono:** NATS JetStream. Convenção de eventos:
+  `<dominio>.<entidade>.<evento>` (ex.: `charge.payment.captured`). Comandos
+  internos duráveis usam `<dominio>.command.<tipo>` no stream do próprio
+  serviço e nunca substituem o outbox de eventos de domínio.
 - **Autenticação:** `authn` emite token de sessão; `authz` emite claims
   assinadas (escopo + tenant). Hot path valida localmente — sem chamada
   por request; `authz` também expõe introspecção para revogação.
 - **Tempo real:** WebSocket no gateway é item futuro (notificações push).
+
+## Padrões GoF de domínio
+
+Os padrões abaixo são costuras internas dos bounded contexts, não frameworks
+compartilhados nem herança entre serviços (ADR-009):
+
+- **Builder:** `commercial-service` constrói propostas e `products-service`
+  constrói contratos apenas depois das invariantes obrigatórias.
+- **Factory:** `charge-service` seleciona a família sandbox de adquirente por
+  meio de pagamento (`card`, `pix`, `boleto`) sem acoplar a orquestração a
+  implementações futuras.
+- **Strategy:** fees de produto, antecipação e MDR sandbox são algoritmos
+  injetáveis. O MDR padrão é zero porque não há tabela real homologada.
+- **Command:** transações assíncronas e estornos completos são enfileirados
+  em `charge.command.*` no stream JetStream do próprio `charge-service`;
+  consumer durável usa ack explícito e handlers idempotentes.
+- **Template Method:** `settlement-service` fixa os esqueletos de liquidação
+  e reconciliação, mantendo passos de saga/compensação explícitos e testáveis.
+- **State:** `charge-service` representa estados de pagamento como objetos
+  explícitos que possuem guards de transição manual e capacidade de estorno;
+  o repositório continua aplicando a transição atomicamente (ADR-010).
+- **Chain of Responsibility:** comandos `charge.command.*` passam por uma
+  cadeia ordenada de validadores antes do enqueue e novamente no dispatch,
+  preservando as mesmas rejeições de entrada (ADR-010).
+- **Mediator:** `settlement-service` coordena store, wallet creditor e charge
+  reader por um mediador de domínio; os pipelines Template Method continuam
+  donos da ordem fixa da saga e da reconciliação (ADR-010).
+- **Decorator:** `pkg/platform` compõe transporte JSON, circuit breaker,
+  retry e métricas como wrappers de resiliência sem alterar a semântica de
+  timeout, retry ou circuito já validada (ADR-010).
+
+Os demais padrões GoF não são adotados por completude: sem variação real de
+domínio, padrões como Singleton, Flyweight, Interpreter ou Memento seriam
+indireção artificial neste case.
 
 ## Padrões de dados
 

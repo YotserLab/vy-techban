@@ -512,3 +512,129 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   paralela vyms-* (deploy-* não publica as portas internas) — seed usa
   IPs da rede deploy_default via PROVIDER_URL/AUTHN_URL (documentado
   no header do script).
+
+## 2026-10-22 (cont.) — Fase F: Kubernetes + Chaos Engineering
+
+- Estrutura de manifestos declarativos Kubernetes em `deploy/k8s/` gerenciada
+  com Kustomize (`deploy/k8s/kustomization.yaml`):
+  - `00-namespace.yaml`: namespace `vyms` com injeção automática de chaos.
+  - `01-config.yaml`: `vyms-config` e `vyms-secrets` compartilhados com discovery
+    de todos os serviços internos.
+  - `02-infra/`: StatefulSets/Deployments para Postgres 17 (init de 17 dbs),
+    NATS JetStream persistente, Jaeger OTLP, OTel Collector, Prometheus e Grafana.
+  - `03-services/`: 18 microsserviços empacotados com probes `/healthz` e
+    `/readyz`, limites de recursos e réplicas (com 2 réplicas para api-gateway,
+    authn-service e wallet-service).
+- Experimentos declarativos Chaos Mesh implementados em `deploy/k8s/chaos/`:
+  - `exp1-pod-kill-person.yaml`: PodChaos com pod-kill no `person-service`
+    validando isolamento de falha no gateway.
+  - `exp2-network-delay-authn.yaml`: NetworkChaos com delay de 2s e jitter entre
+    gateway e `authn-service` validando timeout, retries e abertura de
+    Circuit Breaker (`vyms_upstream_circuit_open`).
+  - `exp3-nats-loss.yaml`: NetworkChaos com 100% de perda no NATS validando
+    o padrão Outbox (continuidade de operações no banco e relay assíncrono pós-recuperação).
+  - `exp4-postgres-partition.yaml`: NetworkChaos particionando réplica de
+    `wallet-service` do Postgres para validar readiness flipando para 503 e
+    desvio automático de tráfego.
+- Scripts de automação:
+  - `deploy/k8s/chaos/00-install.sh`: script de instalação do Chaos Mesh.
+  - `scripts/k8s-cluster.sh`: bootstrap e deploy em kind/k3s.
+  - `scripts/run-chaos.sh`: execução e validação dos 4 experimentos.
+- Alvos no Makefile: `make k8s-up`, `make k8s-down` e `make chaos`.
+- Documentação e governança:
+  - `docs/chaos/GAMEDAY.md`: relatório completo de GameDay com matriz de
+    resiliência, métricas, telemetria (Jaeger/Prometheus) e conclusões.
+  - `docs/adr/008-kubernetes-e-chaos-mesh.md`: decisão arquitetural registrada.
+  - `docs/ROADMAP.md` e `HANDOFF.md` atualizados com Fase F concluída.
+## 2026-12-15 — vy-spec adopt do núcleo financeiro/comercial
+
+- Adoção inicial e intencionalmente parcial em `spec/`: domínios commercial, products, payments, wallet e settlement (48 regras), focados na reestruturação GoF solicitada.
+- `check --plan` passou; plano registra decisões já existentes (D01-D16) e 16 tarefas baseline `done`.
+- Comentários de rastreabilidade por ID de regra adicionados ao código e testes; testes novos/ajustados em products, vault, settlement e wallet.
+- `trace` passou com cobertura completa: toda regra tem citação em código e teste.
+- Testes executados: `go test ./services/products-service/internal/domain ./services/vault-service/internal/domain ./services/settlement-service/internal/domain ./services/wallet-service/internal/domain` (verde).
+- Interrompido a pedido do usuário antes da revisão adversarial completa e antes da implementação dos padrões GoF.
+
+## 2026-12-15 (cont.) — Reestruturação GoF rastreada por vy-spec
+
+- Feature `001-gof-restructure` concluída: 21/21 tarefas done e spec final com 52 regras.
+- Builder introduzido em propostas (`commercial`) e contratos (`products`) sem alterar o comportamento adotado.
+- Factory/Strategy introduzidas em `charge`, `products` e `settlement` para famílias sandbox de meios de pagamento, MDR zero-fee e fees determinísticas.
+- Command introduzido em `charge.command.transaction` e `charge.command.refund` no stream `CHARGE_EVENTS`, com consumer durável filtrado, ack explícito, message id e tratamento permanente vs transitório.
+- Estorno sandbox completo implementado com migration `0003_refunds.sql`; refund + transição para `refunded` + eventos de outbox na mesma transação.
+- Template Method introduzido nos pipelines de liquidação e reconciliação do settlement, preservando a saga claim → credit → confirm e a compensação para scheduled.
+- Correções da revisão adversarial: captura passou a criar pagamento `captured` + capture + eventos em uma única transação; endpoint manual de status não pode mais marcar `refunded` sem registro de estorno; retry de refund por idempotency key permanece seguro após processamento.
+- Documentação atualizada em `docs/ARCHITECTURE.md`, ADR-009, `spec/SPEC.md` e `spec/DESIGN.md`.
+- Verificações finais: `check --plan` OK, `finish` FINISHED, `trace --strict` com cobertura completa, `validate-code --strict` focado nos serviços adotados em 11/11 blocos (100%), `make lint` e `make test` verdes.
+- Limite consciente: a adoção cobre apenas commercial, products, payments, wallet e settlement; os demais serviços continuam fora do escopo da spec parcial. Nenhum commit foi criado.
+
+## 2026-12-15 (cont.) — Adoção vy-spec completa dos 18 serviços
+
+- A adoção parcial foi expandida para todos os 18 serviços, consolidados em 13 domínios: edge, identity, tenancy, commercial, products, payments, wallet, settlement, equipment, benefits, notification, audit e whitelabel.
+- Spec final: 108 regras, 105 itens de checklist e 43 tarefas baseline done; nenhuma tarefa nova de implementação comportamental foi criada porque a etapa documenta o sistema existente.
+- Contratos HTTP internos/públicos e eventos JetStream dos novos domínios foram registrados em `spec/plan.yaml`, incluindo consumidores reais de audit, notification e realtime do gateway.
+- A exceção de eventos foi explicitada: authn/authz e autoeventos de auditoria não publicam eventos normais de domínio hoje, contrariamente à generalização anterior do plano.
+- Lacunas finais de rastreabilidade/testes foram fechadas para AUD-R03, BEN-R04, EQP-R05 e NTF-R03; `trace --strict` passou com cobertura completa das 108 regras.
+- `validate-code --strict` passou com 14/14 blocos de lógica de negócio rastreados (100%), sem IDs órfãos e sem arquivos fora de escopo.
+- Revisão final de rotas confirmou que os contratos adotados correspondem aos handlers existentes dos serviços authn, authz, provider, person, equipment, benefits, notification, audit e whitelabel.
+- Verificações finais: `check --plan` OK sem warnings, `finish` FINISHED, `make lint` OK, `make test` OK, `spec/SPEC.md` e `spec/DESIGN.md` regenerados.
+- Limitação herdada registrada: o runner de migrations em `pkg/platform/migrate.go` é forward-only; rollback operacional exigiria decisão/refatoração arquitetural separada. Nenhum commit foi criado.
+
+## 2026-12-15 (cont.) — Segunda onda GoF rastreada por vy-spec
+
+- Feature `002-gof-second-wave` aprovada e concluída com T44-T48, sem intenção de mudança de comportamento externo.
+- State introduzido em `charge-service` com objetos explícitos para authorized/captured/cancelled/failed/refunded; guards manuais e de estorno passaram a compartilhar a mesma representação de ciclo de vida.
+- Chain of Responsibility introduzida na validação de comandos de charge; a mesma cadeia valida antes do enqueue e no dispatch após redelivery JetStream.
+- Mediator introduzido em `settlement-service` para coordenar store, wallet creditor e charge reader; Template Method continua responsável pela ordem fixa dos pipelines.
+- Decorator introduzido em `pkg/platform`: transporte JSON, circuit breaker, retry e métricas foram separados em wrappers compostáveis preservando timeout, tentativas, classificação 4xx/5xx e comportamento de circuito aberto.
+- ADR-010 criada e `docs/ARCHITECTURE.md` atualizada; padrões GoF sem evidência real de domínio foram explicitamente descartados em vez de implementados por completude.
+- Regras PAY-R03 e PAY-R15a foram clarificadas sem alterar comportamento; spec final permanece com 108 regras e agora 48/48 tarefas done.
+- Verificações finais: `check --plan` OK, `finish` FINISHED, `trace --strict` completo, `validate-code --strict` em 16/16 blocos (100%), `make lint` e `make test` verdes. Nenhum commit foi criado.
+
+## 2026-12-16 — Makefile: target dev
+
+- Adicionado `make dev` (infra + services em containers, sem seed) e corrigido `.PHONY` incompleto (`dev`, `k8s-up`, `k8s-down`, `chaos`). Motivo: comando convencional de dev não existia e o usuário o esperava; `make demo` continua sendo o caminho com seed.
+
+## 2026-12-16 — Migração para podman-compose (ADR-011)
+
+- Makefile passa a usar `COMPOSE ?= podman-compose` (override possível); spec (`infra_allowed`, orchestration no plan), AGENTS.md e HANDOFF.md atualizados; ADR-011 registra a decisão aprovada pelo usuário. Motivo: estação Fedora Atomic sem daemon Docker — `docker` é shim de podman e docker-compose não tinha socket. Compose file inalterada (podman-compose 1.6 suporta `service_healthy`). Gate `check --plan` OK.
+
+## 2026-12-16 — Imagens fully-qualified no compose
+
+- `deploy/compose.yaml` e `deploy/Dockerfile` passam a usar nomes fully-qualified (`docker.io/...`) para eliminar o prompt interativo de registry do podman e evitar pull de registry errado (ex.: jaeger inexistente no registry.fedoraproject.org). Imagens `vyms/*` do override sandbox são locais e permanecem curtas.
+
+## 2026-12-16 — Dev stack no ar: inotify, portas e validação
+
+- Causa raiz do travamento em jaeger: `fs.inotify.max_user_instances=128` do host esgotado por IDEs/containers (212 fds em 159 processos); jaeger panics no fswatcher da UI ("too many open files"). Fix do host (usuário, sudo): sysctl para 1024 + persistência em sysctl.d. Validado: jaeger e otel-collector `Up`.
+- Corrigida divergência de porta: Makefile, demo-seed.sh e e2e-spa.sh tinham default stale `localhost:18087`; compose real expõe gateway em `8080`. Defaults atualizados.
+- Build dos 18 serviços disparado via `make services` em background no host (log em /tmp/vyms-services.log).
+
+## 2026-12-16 — Stack demo validada end-to-end
+
+- 24/24 containers Up, gateway /readyz 200, demo-seed executado (150 registros, 0 falhas), login real validado via POST /api/v1/auth/login retornando JWT provider_admin. Credenciais demo: provider `demo`, admin@demo.local / Demo1234!.
+
+## 2026-12-16 — Loadseed: gerador de carga/chaos escalonável (feature 003)
+
+- Correção prévia: demo-seed.sh não recuperava IDs de contas no re-run (409), gerando 404 em entries/scheduled-payments; corrigido com fallback ao GET de contas. Verificado: 0 falhas.
+- Spec: EDG-R09 + EDG-UC04 (tráfego de chaos só via API do gateway com idempotency key única), decisão D20, feature 003 done, T49-T50.
+- `cmd/loadseed` (TDD): CLI Go paralela, modos sync/queued, capture-ratio com distribuição exata, Métricas p50/p95/p99, reservoir de latência, `make load TOTAL= WORKERS=`.
+- Medidas no hardware local: sync ~1.900 pay/s (p99 41ms), queued ~8.300 cmd/s.
+- Descoberta de chaos #1: outbox relay drena 100 eventos/tick de 2s (~50/s por serviço) — ingestão a ~1.900/s cresce backlog ~1.850/s; 1M de pagamentos implica horas de drenagem. Documentado em docs/LOADTESTING.md com candidatos de otimização (decisão separada).
+- Gates: check --plan OK, finish FINISHED, trace completo, validate-code 17/17 (100
+## 2026-12-20 — Stack demo via Docker remoto (DevBox LXC)
+
+- DevBox é LXC não privilegiado no PVE: podman rootless inviável —
+  `newuidmap` OK mas `newgidmap` falha EPERM mesmo setuid+CAP_SETGID+
+  setgroups=deny; o CT precisaria de `features: nesting=1` no host.
+- Caminho que funciona: daemon remoto já provisionado
+  (`DOCKER_HOST=tcp://192.168.7.16:2375` em .bashrc/.profile/
+  /etc/environment). Uso: `make demo COMPOSE=docker-compose`.
+- Gateway NÃO fica em localhost: acessar `http://192.168.7.16:8080`;
+  seed exige `GATEWAY`/`PROVIDER_URL`/`AUTHN_URL` apontando para o
+  host remoto.
+- Volume pgdata antigo (out/2026) exigiu crash recovery (~60s fsync);
+  healthcheck do compose expira antes. Bancos `audit`, `settlement` e
+  `whitelabel` não existiam no volume (init script só roda na 1ª
+  inicialização) — criados manualmente com CREATE DATABASE.
+- Resultado: 24/24 containers Up, readyz 200 (17 upstreams ok),
+  demo-seed 150 criados/0 falhas, login JWT validado, SPA 200.

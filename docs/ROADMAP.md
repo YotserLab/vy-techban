@@ -120,16 +120,33 @@ mesma transação; relay publica no JetStream.
       `/api/v1/platform/status`, eventos NATS animados via WebSocket,
       emulador de fluxos e toggle de falha por nó (ensaio da Fase F).
 
-## Fase F — Kubernetes + Chaos Engineering
+## Fase F — Kubernetes + Chaos Engineering ✅
 
-- [ ] Manifests/Helm em `deploy/k8s/`; k3s ou kind local.
-- [ ] Chaos Mesh instalado; experimentos:
-  - pod-kill em serviço de domínio → gateway deve degradar, não cair;
-  - network delay entre gateway → authn → timeouts/retries/circuit breaker;
-  - perda de mensagens NATS → outbox relay deve reenviar;
-  - partição Postgres → readiness flipa e tráfego desvia.
-- [ ] GameDay documentado em `docs/chaos/` (hipótese, experimento,
-      resultado, correção).
+- [x] Manifests declarativos estruturados com Kustomize em `deploy/k8s/`
+      (namespace `vyms`, config/secrets, infraestrutura completa com
+      Postgres 17 e NATS JetStream, e os 18 microsserviços com
+      readiness/liveness probes e limits de recursos); suporte a kind/k3s
+      via `scripts/k8s-cluster.sh` e alvos `make k8s-up` / `k8s-down`.
+- [x] Chaos Mesh integrado com manifestos em `deploy/k8s/chaos/` e runner
+      automatizado `scripts/run-chaos.sh` (`make chaos`).
+- [x] Experimentos executados e validados:
+  - [x] Exp 1 (pod-kill em `person-service`): `api-gateway` isola a falha
+        (503 controlado apenas em `/persons`), enquanto demais 17 serviços
+        continuam respondendo 200 OK.
+  - [x] Exp 2 (network delay de 2s em `authn-service`): `ResilientClient`
+        aciona timeout/retries e abre o Circuit Breaker
+        (`vyms_upstream_circuit_open`), falhando rapidamente sem esgotar
+        recursos do gateway.
+  - [x] Exp 3 (perda total de pacotes no NATS): transações de negócio
+        persistem localmente via Outbox no Postgres; relay drena toda a fila
+        sem perda e com ordem preservada quando o broker restabelece.
+  - [x] Exp 4 (partição de Postgres em réplica do `wallet-service`):
+        readiness probe (`/readyz`) do pod particionado flipa para 503,
+        Kubernetes remove o pod dos Endpoints e tráfego desvia
+        automaticamente para réplica saudável (zero 5xx percebido).
+- [x] GameDay documentado em `docs/chaos/GAMEDAY.md` com hipóteses,
+      métricas, telemetria (Jaeger/Prometheus) e conclusões.
+- [x] ADR-008 registrada em `docs/adr/008-kubernetes-e-chaos-mesh.md`.
 
 ## Ambiente
 

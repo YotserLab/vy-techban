@@ -24,7 +24,7 @@ o objetivo é uma arquitetura correta e observável, não atalhos de MVP.
 - **Mensageria:** NATS JetStream — eventos de domínio e comandos assíncronos.
 - **Observabilidade:** OpenTelemetry (traces), Prometheus (métricas),
   Grafana, Jaeger; logs estruturados JSON via slog.
-- **Orquestração:** Docker Compose em dev; Kubernetes (k3s/kind) na fase de
+- **Orquestração:** podman-compose em dev; Kubernetes (k3s/kind) na fase de
   Chaos Engineering (Chaos Mesh).
 - **Frontend:** canais (backoffice/portal/superapp) serão portados do
   monólito em fase posterior; a referência funcional é `../vy-techban/web`.
@@ -67,5 +67,16 @@ o objetivo é uma arquitetura correta e observável, não atalhos de MVP.
 
 - `make lint` e `make test` passando.
 - Migrations novas aplicáveis e reversíveis.
-- Serviço novo: `docker compose up` sobe saudável (`/healthz` + `/readyz`).
+- Serviço novo: `make services` sobe saudável (`/healthz` + `/readyz`).
 - Docs (`ARCHITECTURE.md`, ROADMAP) atualizadas quando pertinente.
+
+## vy-spec protocol (mandatory)
+For a new app or large feature, DO NOT write code before the spec passes the gate.
+1. Read `../../../IDEs/skills/vy-spec/SKILL.md` and follow the flow (`/vy-spec new`: short interview -> YAML spec in `spec/` -> review -> plan).
+2. Gate: `python ../../../IDEs/skills/vy-spec/scripts/check.py check` must finish with OK. Before coding: `check --plan`.
+3. Changing an existing spec: use `/vy-spec change <description>` when the impact is unclear, or `python ../../../IDEs/skills/vy-spec/scripts/check.py feature <name>` when the scope is already known; update the domains, then `check`.
+4. Implement (`/vy-spec implement`): `python ../../../IDEs/skills/vy-spec/scripts/check.py next --start`, code + tests citing the rule IDs (e.g. `ORD-R01`), `python ../../../IDEs/skills/vy-spec/scripts/check.py done T01`, repeat.
+5. At the end: `python ../../../IDEs/skills/vy-spec/scripts/check.py finish` must print FINISHED. Behavior changed? Update the spec first.
+6. If the project keeps a `LOGWORK.md`: append durable findings (deviations, spec fixes mid-loop) when a task group ends, and the final entry after `finish` — cite IDs only, do not repeat what `spec/` already records. Update `HANDOFF.md` if it exists.
+7. Lost? `python ../../../IDEs/skills/vy-spec/scripts/check.py status` shows where the project is and the next step.
+Small bugfixes and visual tweaks do not need a spec.

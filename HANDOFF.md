@@ -6,11 +6,36 @@ e `docs/ARCHITECTURE.md`.
 ## Estado
 
 - **Versão:** 0.1.0 (`pkg/version`).
+- **Spec vy-spec (adoção completa):** `spec/` cobre os 18 serviços consolidados em 13 domínios; gate `check --plan` OK, 108 regras com código e teste, 48/48 tarefas concluídas, rastreabilidade completa e validação reversa em 100% (16/16 blocos). As duas ondas GoF estão concluídas no núcleo financeiro/comercial.
+- **Reestruturação GoF:** CONCLUÍDA no núcleo adotado — Builder em
+  propostas/contratos, Factory de famílias sandbox de meios de pagamento,
+  Strategy de fees/MDR, Command durável para transações/estornos no
+  JetStream e Template Method nos pipelines de liquidação/reconciliação.
+  Captura agora grava pagamento `captured` + capture + outbox em uma única
+  transação; estorno sandbox é completo, assíncrono e idempotente.
+  Decisões em `docs/adr/009-gof-domain-patterns.md` e desenho gerado em
+  `spec/DESIGN.md`.
+- **Segunda onda GoF:** CONCLUÍDA — State explícito no ciclo de vida de
+  pagamentos, Chain of Responsibility na validação de comandos, Mediator
+  para colaboradores da saga de settlement e Decorator na composição de
+  retry/circuit breaker/métricas HTTP. Sem mudança intencional de
+  comportamento; padrões sem evidência real de domínio foram explicitamente
+  rejeitados. Decisões em `docs/adr/010-gof-second-wave.md`.
+- **Adoção completa vy-spec:** CONCLUÍDA — edge, identity, tenancy,
+  equipment, benefits, notification, audit e whitelabel foram adicionados
+  aos domínios já adotados. Contratos HTTP e de eventos principais e a exceção
+  real de eventos de authn/authz/audit estão documentados em `spec/plan.yaml`;
+  relatórios gerados em `spec/SPEC.md` e `spec/DESIGN.md`. Não houve mudança
+  de comportamento nesta etapa, apenas especificação, rastreabilidade e testes
+  mínimos de cobertura.
+- **Limitação herdada:** `pkg/platform/migrate.go` é forward-only; as migrations
+  existentes não têm mecanismo operacional de rollback. Isso não foi alterado
+  na adoção e deve ser tratado como decisão arquitetural separada, se desejado.
 - **Fase A (fundação):** concluída — 18 serviços hexagonais, platform
   compartilhado, compose com observabilidade.
 - **Fase B (borda):** CONCLUÍDA — vertical slice + stack completa em
   Docker: 6 containers de infra + 18 serviços via
-  `docker-compose -f deploy/compose.yaml -f deploy/compose.sandbox.yaml up -d`.
+  `make services` (podman-compose, ver ADR-011) com override `deploy/compose.sandbox.yaml`.
   Login → JWT → rotas autenticadas → outbox → JetStream → trace
   distribuído no Jaeger, tudo validado. `e2e-smoke.sh` passa.
 - **Fase C (domínio core):** CONCLUÍDA — person, commercial, equipment,
@@ -54,12 +79,39 @@ e `docs/ARCHITECTURE.md`.
   `WEB_DIR=/web` bind-mount de `web/dist`). Deploy-* containers
   recebem binário novo via `docker cp` + `restart` (buildkit do
   sandbox não executa RUN — fora do sandbox, `make services` normal).
+- **Fase F (Kubernetes + Chaos Engineering):** CONCLUÍDA — manifestos
+  declarativos estruturados com Kustomize em `deploy/k8s/` (namespace
+  `vyms`, config/secrets, infraestrutura completa com Postgres 17 e
+  NATS JetStream, 18 microsserviços com readiness e liveness probes,
+  recursos e réplicas); scripts `k8s-cluster.sh` e `run-chaos.sh`;
+  alvos `make k8s-up`, `make k8s-down` e `make chaos`; 4 experimentos
+  Chaos Mesh implementados (`exp1-pod-kill-person`,
+  `exp2-network-delay-authn`, `exp3-nats-loss`, `exp4-postgres-partition`);
+  GameDay completo documentado em `docs/chaos/GAMEDAY.md`; ADR-008
+  registrada em `docs/adr/008-kubernetes-e-chaos-mesh.md`.
 - **Commits:** `f9680dd` fundação+slice, `dc78ab4` person, `9220ac5`
   commercial, `99d84d0` fase C restante+D, `0447576` fase E,
   `95a3abc` LiveMap, `708f094`+`b560468` fixes SPA, `79fe8f1` split
   3 frontends, `570944a`/`97f869d` visual+tailwind, `6007088`
   superapp+portal reais, `a82532d` backoffice completo, `17fd913`
   white-label, `4f694df` anel de status+modal.
+
+## Ambiente validado (DevBox LXC → Docker remoto)
+
+- DevBox é LXC não privilegiado: **podman rootless não funciona**
+  (gid_map bloqueado; exigiria `features: nesting=1` no host PVE).
+- Caminho validado em 2026-12-20: Docker daemon remoto
+  `DOCKER_HOST=tcp://192.168.7.16:2375` (já exportado no shell) +
+  `make demo COMPOSE=docker-compose` (v2.27 standalone instalado).
+- Endpoints ficam no **host remoto**, não em localhost:
+  gateway `http://192.168.7.16:8080`; seed precisa de
+  `GATEWAY`/`PROVIDER_URL`/`AUTHN_URL` → `http://192.168.7.16:PORTA`.
+- Volume pgdata antigo: recovery lento no boot (healthcheck pode
+  expirar — esperar healthy e repetir `docker-compose up -d`); bancos
+  de serviços novos (audit, settlement, whitelabel) foram criados à
+  mão porque o init-databases.sql só roda na 1ª inicialização.
+- Validado: 24/24 containers Up, readyz 200, seed 150/0 falhas,
+  login JWT + endpoints autenticados + SPA 200.
 
 ## Ambiente validado (workaround de sandbox)
 
@@ -75,11 +127,11 @@ e `docs/ARCHITECTURE.md`.
 
 ## Próximo passo sugerido
 
-1. **Fase F — Chaos Engineering**: kind/k3s com as imagens `vyms/*` +
-   Chaos Mesh. Experimentos prontos para medir: pod-kill (readiness +
-   degradação no gateway), network delay (breaker abre →
-   `vyms_upstream_circuit_open` no dashboard), perda de mensagens NATS
-   (outbox relay reenvia), partição Postgres (readyz flipa).
-2. Backlog restante (legítimo, sem serviço): `support/tickets`,
-   `backoffice/metrics`, `crm/regional`, `reports/fees` — decidir se
-   viram serviço ou ficam fora do case (UI não chama mais nenhum).
+1. **Testes de Contrato (Contract Testing):** OpenAPI spec gerada ou
+   Pact entre serviços internos (item aberto do roadmap).
+2. **Carga e Benchmarking:** Testes de carga com k6/Vegeta em
+   endpoints críticos (ledger/wallet e pagamentos/charge) sob condições de
+   alta concorrência.
+3. **Decisões abertas do case:** Avaliar migração de hot-paths internos
+   para gRPC (ADR-006) ou cache Redis para sessões authn quando houver
+   carga real.
