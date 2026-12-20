@@ -127,8 +127,8 @@ e `docs/ARCHITECTURE.md`.
 
 ## Publicação no GitHub
 
-- Publicado em 2026-12-20: `git@github.com:YotserLab/vy-techban` (private,
-  remote `origin`, 28 commits no `main`).
+- Publicado em 2026-12-20: `git@github.com:YotserLab/vy-techban` (**public**,
+  remote `origin`, 29 commits no `main`).
 - SSH autentica como `c4tom` via `vy-github.com` ou
   `GIT_SSH_COMMAND='ssh -i ~/.ssh/id_ed25519_devbox -o IdentitiesOnly=yes'`
   (`core.sshCommand` aponta para socket de agent do root inexistente).
