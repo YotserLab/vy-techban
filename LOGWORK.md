@@ -655,3 +655,23 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   GitHub (SSH auth como `c4tom` OK; `core.sshCommand` aponta para
   socket de agent do root inexistente — usar `vy-github.com` alias ou
   GIT_SSH_COMMAND com `~/.ssh/id_ed25519_devbox`).
+
+## 2026-12-20 — Publicação, CI pipeline e saneamento de advisories
+
+- Repo `YotserLab/vy-techban` criado (browser MCP), push de 28+ commits;
+  visibilidade alterada para **public** via Settings → Danger Zone.
+- `.github/CODEOWNERS` mapeando 18 serviços aos 13 domínios do spec,
+  owner `@c4tom` (times da org ainda não existem).
+- `.github/workflows/ci.yaml`: jobs go (vet/fmt/build/test -race),
+  web (npm ci/eslint/vitest/build), OSV diff-aware em PRs, full scan
+  semanal e trufflehog.
+- Saneados os 35 advisories: toolchain go 1.27.1→1.27.5 (stdlib),
+  x/crypto→0.60.0, x/net→0.64.0, klauspost/compress→1.20.2; npm
+  `audit fix` (cross-spawn 7.1.2, vite 8.4.4, minimatch 11, semver).
+  Re-scan `osv-scanner -r .` → **No issues found**; `osv-full` virou
+  gate real (`fail-on-vuln: true`).
+- SSH: `core.sshCommand` local aponta para socket de agent do root
+  inexistente — pushes precisam de `GIT_SSH_COMMAND` com
+  `IdentityAgent=/tmp/ssh-*/agent.*` do keychain (chave `devbox@pm`).
+- Imagens Docker remotas ainda rodam toolchain/deps antigas — rebuild
+  pendente para alinhar runtime com o go.mod novo.
