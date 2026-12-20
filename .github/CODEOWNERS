@@ -1,0 +1,57 @@
+# CODEOWNERS — ownership por domínio (espelha spec/domains/*.yaml).
+# A ultima regra que casa vence; times podem substituir @c4tom quando
+# a org crescer, mantendo o mapeamento por diretorio.
+
+# ---- edge ----
+/services/api-gateway/              @c4tom
+
+# ---- identity ----
+/services/authn-service/            @c4tom
+/services/authz-service/            @c4tom
+
+# ---- tenancy ----
+/services/provider-service/         @c4tom
+/services/person-service/           @c4tom
+
+# ---- payments ----
+/services/charge-service/           @c4tom
+/services/vault-service/            @c4tom
+/services/link-service/             @c4tom
+
+# ---- wallet ----
+/services/wallet-service/           @c4tom
+/services/debit-service/            @c4tom
+
+# ---- settlement ----
+/services/settlement-service/       @c4tom
+
+# ---- commercial ----
+/services/commercial-service/       @c4tom
+/services/products-service/         @c4tom
+/services/benefits-service/         @c4tom
+
+# ---- equipment ----
+/services/equipment-service/        @c4tom
+
+# ---- notification ----
+/services/notification-service/     @c4tom
+
+# ---- audit ----
+/services/audit-service/            @c4tom
+
+# ---- whitelabel ----
+/services/whitelabel-service/       @c4tom
+
+# ---- plataforma compartilhada ----
+/pkg/                               @c4tom
+/deploy/                            @c4tom
+/scripts/                           @c4tom
+/cmd/                               @c4tom
+
+# ---- fonte de verdade e frontends ----
+/spec/                              @c4tom
+/docs/                              @c4tom
+/web/                               @c4tom
+
+# fallback
+*                                   @c4tom
