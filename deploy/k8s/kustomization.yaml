@@ -1,0 +1,38 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: vyms
+
+resources:
+  - 00-namespace.yaml
+  - 01-config.yaml
+  # Infra
+  - 02-infra/postgres.yaml
+  - 02-infra/nats.yaml
+  - 02-infra/jaeger.yaml
+  - 02-infra/otel-collector.yaml
+  - 02-infra/prometheus.yaml
+  - 02-infra/grafana.yaml
+  # Borda
+  - 03-services/api-gateway.yaml
+  - 03-services/authn-service.yaml
+  - 03-services/authz-service.yaml
+  # Domínio: gestão & backoffice
+  - 03-services/provider-service.yaml
+  - 03-services/person-service.yaml
+  - 03-services/commercial-service.yaml
+  - 03-services/equipment-service.yaml
+  # Domínio: motor financeiro
+  - 03-services/wallet-service.yaml
+  - 03-services/charge-service.yaml
+  - 03-services/debit-service.yaml
+  - 03-services/vault-service.yaml
+  # Domínio: agregadores
+  - 03-services/benefits-service.yaml
+  - 03-services/products-service.yaml
+  - 03-services/link-service.yaml
+  - 03-services/notification-service.yaml
+  # Dados / liquidação / governança
+  - 03-services/settlement-service.yaml
+  - 03-services/audit-service.yaml
+  - 03-services/whitelabel-service.yaml

@@ -1,0 +1,22 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: exp4-postgres-partition
+  namespace: vyms
+spec:
+  action: partition
+  mode: one
+  selector:
+    namespaces:
+      - vyms
+    labelSelectors:
+      app.kubernetes.io/name: wallet-service
+  duration: "45s"
+  direction: to
+  target:
+    selector:
+      namespaces:
+        - vyms
+      labelSelectors:
+        app.kubernetes.io/name: postgres
+    mode: all

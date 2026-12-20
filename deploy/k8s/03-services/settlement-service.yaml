@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: settlement-service
+  namespace: vyms
+  labels:
+    app.kubernetes.io/name: settlement-service
+    app.kubernetes.io/part-of: vy-techban-ms
+spec:
+  ports:
+    - name: http
+      port: 8140
+      targetPort: 8140
+  selector:
+    app.kubernetes.io/name: settlement-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: settlement-service
+  namespace: vyms
+  labels:
+    app.kubernetes.io/name: settlement-service
+    app.kubernetes.io/part-of: vy-techban-ms
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: settlement-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: settlement-service
+        app.kubernetes.io/part-of: vy-techban-ms
+    spec:
+      containers:
+        - name: settlement-service
+          image: vyms/settlement-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: vyms-config
+          env:
+            - name: PORT
+              value: "8140"
+            - name: DATABASE_URL
+              value: "postgres://techban:techban_dev@postgres.vyms.svc.cluster.local:5432/settlement?sslmode=disable"
+            - name: AUTHZ_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: vyms-secrets
+                  key: AUTHZ_JWT_SECRET
+          ports:
+            - containerPort: 8140
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8140
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8140
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

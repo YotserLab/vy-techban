@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  namespace: vyms
+  labels:
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/part-of: vy-techban-ms
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080
+  selector:
+    app.kubernetes.io/name: api-gateway
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: vyms
+  labels:
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/part-of: vy-techban-ms
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api-gateway
+        app.kubernetes.io/part-of: vy-techban-ms
+    spec:
+      containers:
+        - name: api-gateway
+          image: vyms/api-gateway:0.1.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: vyms-config
+          env:
+            - name: PORT
+              value: "8080"
+            - name: AUTHZ_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: vyms-secrets
+                  key: AUTHZ_JWT_SECRET
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi

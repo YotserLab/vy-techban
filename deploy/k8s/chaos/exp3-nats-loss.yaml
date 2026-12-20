@@ -1,0 +1,17 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: exp3-nats-loss
+  namespace: vyms
+spec:
+  action: loss
+  mode: all
+  selector:
+    namespaces:
+      - vyms
+    labelSelectors:
+      app.kubernetes.io/name: nats
+  loss:
+    loss: "100"
+  duration: "45s"
+  direction: both

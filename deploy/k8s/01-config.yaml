@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vyms-config
+  namespace: vyms
+data:
+  NATS_URL: "nats://nats.vyms.svc.cluster.local:4222"
+  OTEL_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "otel-collector.vyms.svc.cluster.local:4317"
+  LOG_LEVEL: "info"
+  # Internal service URLs
+  AUTHN_URL: "http://authn-service.vyms.svc.cluster.local:8101"
+  AUTHZ_URL: "http://authz-service.vyms.svc.cluster.local:8102"
+  PROVIDER_URL: "http://provider-service.vyms.svc.cluster.local:8110"
+  PERSON_URL: "http://person-service.vyms.svc.cluster.local:8111"
+  COMMERCIAL_URL: "http://commercial-service.vyms.svc.cluster.local:8112"
+  EQUIPMENT_URL: "http://equipment-service.vyms.svc.cluster.local:8113"
+  WALLET_URL: "http://wallet-service.vyms.svc.cluster.local:8120"
+  CHARGE_URL: "http://charge-service.vyms.svc.cluster.local:8121"
+  DEBIT_URL: "http://debit-service.vyms.svc.cluster.local:8122"
+  VAULT_URL: "http://vault-service.vyms.svc.cluster.local:8123"
+  BENEFITS_URL: "http://benefits-service.vyms.svc.cluster.local:8130"
+  PRODUCTS_URL: "http://products-service.vyms.svc.cluster.local:8131"
+  LINK_URL: "http://link-service.vyms.svc.cluster.local:8132"
+  NOTIFICATION_URL: "http://notification-service.vyms.svc.cluster.local:8133"
+  SETTLEMENT_URL: "http://settlement-service.vyms.svc.cluster.local:8140"
+  AUDIT_URL: "http://audit-service.vyms.svc.cluster.local:8141"
+  WHITELABEL_URL: "http://whitelabel-service.vyms.svc.cluster.local:8142"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vyms-secrets
+  namespace: vyms
+type: Opaque
+stringData:
+  POSTGRES_USER: "techban"
+  POSTGRES_PASSWORD: "techban_dev"
+  AUTHZ_JWT_SECRET: "dev-secret-change-me"

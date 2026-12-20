@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: provider-service
+  namespace: vyms
+  labels:
+    app.kubernetes.io/name: provider-service
+    app.kubernetes.io/part-of: vy-techban-ms
+spec:
+  ports:
+    - name: http
+      port: 8110
+      targetPort: 8110
+  selector:
+    app.kubernetes.io/name: provider-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provider-service
+  namespace: vyms
+  labels:
+    app.kubernetes.io/name: provider-service
+    app.kubernetes.io/part-of: vy-techban-ms
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: provider-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: provider-service
+        app.kubernetes.io/part-of: vy-techban-ms
+    spec:
+      containers:
+        - name: provider-service
+          image: vyms/provider-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: vyms-config
+          env:
+            - name: PORT
+              value: "8110"
+            - name: DATABASE_URL
+              value: "postgres://techban:techban_dev@postgres.vyms.svc.cluster.local:5432/provider?sslmode=disable"
+            - name: AUTHZ_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: vyms-secrets
+                  key: AUTHZ_JWT_SECRET
+          ports:
+            - containerPort: 8110
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8110
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8110
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
