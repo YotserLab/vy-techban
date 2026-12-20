@@ -134,20 +134,30 @@ func (s *Store) ListPayments(ctx context.Context, providerID, status string) ([]
 	return out, rows.Err()
 }
 
-func (s *Store) SetPaymentStatus(ctx context.Context, providerID, id, status, at string) error {
+func (s *Store) SetPaymentStatus(ctx context.Context, providerID, id, status string, allowedFrom []string, at string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx,
-		`UPDATE payments SET status = $1, updated_at = $2 WHERE id = $3 AND provider_id = $4`,
-		status, at, id, providerID)
+		`UPDATE payments SET status = $1, updated_at = $2
+		 WHERE id = $3 AND provider_id = $4 AND status = ANY($5)`,
+		status, at, id, providerID, allowedFrom)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return domain.ErrNotFound
+		var current string
+		qerr := tx.QueryRowContext(ctx,
+			`SELECT status FROM payments WHERE id = $1 AND provider_id = $2`, id, providerID).Scan(&current)
+		if errors.Is(qerr, sql.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if qerr != nil {
+			return qerr
+		}
+		return domain.ErrInvalidTransition
 	}
 	if err := platform.InsertOutbox(ctx, tx, "charge.payment.status_changed", map[string]any{
 		"providerId": providerID, "paymentId": id, "status": status,
@@ -157,12 +167,25 @@ func (s *Store) SetPaymentStatus(ctx context.Context, providerID, id, status, at
 	return tx.Commit()
 }
 
-func (s *Store) CreateCapture(ctx context.Context, providerID string, c *domain.Capture, idemKey string) error {
+// CreateCapturedPayment inserts payment, capture and their outbox events in
+// one transaction, making capture atomic instead of a dual write.
+func (s *Store) CreateCapturedPayment(ctx context.Context, providerID string, p *domain.Payment, c *domain.Capture, idemKey string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO payments (id, provider_id, partner_id, person_id, method, amount_cents, currency, status, sandbox, external_id, idempotency_key, created_at, updated_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		p.ID, providerID, nullIfEmpty(p.PartnerID), nullIfEmpty(p.PersonID),
+		p.Method, p.AmountCents, p.Currency, p.Status, p.Sandbox,
+		nullIfEmpty(p.ExternalID), nullIfEmpty(p.IdempotencyKey), p.CreatedAt, p.UpdatedAt); err != nil {
+		if isUniqueViolation(err) {
+			return domain.ErrConflict
+		}
+		return err
+	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO captures (id, provider_id, terminal_id, payment_id, channel, idempotency_key, created_at)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -173,9 +196,77 @@ func (s *Store) CreateCapture(ctx context.Context, providerID string, c *domain.
 		}
 		return err
 	}
+	// PAY-R04
+	if err := platform.InsertOutbox(ctx, tx, "charge.payment.created", map[string]any{
+		"providerId": providerID, "partnerId": p.PartnerID, "paymentId": p.ID,
+		"method": p.Method, "amountCents": p.AmountCents, "currency": p.Currency, "status": p.Status,
+	}); err != nil {
+		return err
+	}
 	if err := platform.InsertOutbox(ctx, tx, "charge.capture.recorded", map[string]any{
 		"providerId": providerID, "captureId": c.ID, "paymentId": c.PaymentID,
 		"terminalId": c.TerminalID, "channel": c.Channel,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) FindRefundByIdempotencyKey(ctx context.Context, providerID, key string) (*domain.Refund, error) {
+	var r domain.Refund
+	var processedAt sql.NullString
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, provider_id, payment_id, amount_cents, status, idempotency_key, created_at, processed_at
+		 FROM refunds WHERE provider_id = $1 AND idempotency_key = $2`, providerID, key).
+		Scan(&r.ID, &r.ProviderID, &r.PaymentID, &r.AmountCents, &r.Status,
+			&r.IdempotencyKey, &r.CreatedAt, &processedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.ProcessedAt = processedAt.String
+	return &r, nil
+}
+
+// CreateRefundAndMarkPayment persists the refund, moves the captured payment
+// to refunded and records both facts in outbox events in one transaction.
+func (s *Store) CreateRefundAndMarkPayment(ctx context.Context, refund *domain.Refund) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO refunds (id, provider_id, payment_id, amount_cents, status, idempotency_key, created_at, processed_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		refund.ID, refund.ProviderID, refund.PaymentID, refund.AmountCents,
+		refund.Status, refund.IdempotencyKey, refund.CreatedAt, refund.ProcessedAt); err != nil {
+		if isUniqueViolation(err) {
+			return domain.ErrConflict
+		}
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE payments SET status = 'refunded', updated_at = $1
+		 WHERE id = $2 AND provider_id = $3 AND status = 'captured'`,
+		refund.ProcessedAt, refund.PaymentID, refund.ProviderID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return domain.ErrInvalidTransition
+	}
+	// PAY-R15b
+	if err := platform.InsertOutbox(ctx, tx, "charge.refund.processed", map[string]any{
+		"providerId": refund.ProviderID, "refundId": refund.ID, "paymentId": refund.PaymentID,
+		"amountCents": refund.AmountCents,
+	}); err != nil {
+		return err
+	}
+	if err := platform.InsertOutbox(ctx, tx, "charge.payment.status_changed", map[string]any{
+		"providerId": refund.ProviderID, "paymentId": refund.PaymentID, "status": "refunded",
 	}); err != nil {
 		return err
 	}

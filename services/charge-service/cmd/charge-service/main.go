@@ -11,6 +11,7 @@ import (
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
 	"github.com/yotserlab/vy-techban-ms/pkg/version"
 	"github.com/yotserlab/vy-techban-ms/services/charge-service/internal/adapters/httpapi"
+	"github.com/yotserlab/vy-techban-ms/services/charge-service/internal/adapters/natsadapter"
 	"github.com/yotserlab/vy-techban-ms/services/charge-service/internal/adapters/postgres"
 	"github.com/yotserlab/vy-techban-ms/services/charge-service/internal/domain"
 	"github.com/yotserlab/vy-techban-ms/services/charge-service/migrations"
@@ -32,6 +33,8 @@ func run() error {
 	jwtSecret := platform.Env("AUTHZ_JWT_SECRET", "")
 
 	var store domain.Store
+	var commandBus domain.CommandBus
+	var startCommands func(*domain.CommandDispatcher)
 	if dsn := platform.Env("DATABASE_URL", ""); dsn != "" {
 		db, err := platform.OpenPostgres(ctx, dsn)
 		if err != nil {
@@ -48,8 +51,14 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "charge-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// PAY-R15a: commands and payment events require the provisioned charge stream.
 				if err := platform.EnsureStream(ctx, js, "charge"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
+				} else {
+					commandBus = natsadapter.NewCommandBus(js)
+					startCommands = func(dispatcher *domain.CommandDispatcher) {
+						go natsadapter.NewCommandConsumer(js, dispatcher, log).Run(ctx)
+					}
 				}
 				go (&platform.OutboxRelay{DB: db, JS: js, Log: log}).Run(ctx)
 			} else {
@@ -64,7 +73,10 @@ func run() error {
 	}
 	defer func() { _ = shutdownTrace(context.Background()) }()
 
-	svc := domain.NewService(store)
+	svc := domain.NewServiceWithCommands(store, commandBus)
+	if startCommands != nil {
+		startCommands(domain.NewCommandDispatcher(svc))
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Liveness)

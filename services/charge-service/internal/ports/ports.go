@@ -17,5 +17,8 @@ type Service interface {
 	ListPayments(ctx context.Context, providerID, status string) ([]domain.Payment, error)
 	SetPaymentStatus(ctx context.Context, providerID, id, status string) error
 	CapturePayment(ctx context.Context, providerID, terminalID, partnerID, personID, method string, amountCents int64, currency, channel, idemKey string) (*domain.Payment, *domain.Capture, bool, error)
+	EnqueueTransaction(ctx context.Context, providerID, partnerID, personID, method string, amountCents int64, currency, externalID, idemKey string) (*domain.CommandReceipt, error)
+	EnqueueRefund(ctx context.Context, providerID, paymentID, idemKey string) (*domain.CommandReceipt, error)
+	RefundPayment(ctx context.Context, providerID, paymentID, idemKey string) (*domain.Refund, bool, error)
 	ListCaptures(ctx context.Context, providerID, personID string) ([]domain.CaptureView, error)
 }

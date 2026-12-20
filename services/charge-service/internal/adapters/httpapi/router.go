@@ -107,6 +107,46 @@ func NewRouter(svc ports.Service, jwtSecret string) http.Handler {
 			writeResult(w, map[string]string{"status": body.Status}, err)
 		}))
 
+	mux.HandleFunc("POST /api/v1/payments/queued", platform.RequireScope(jwtSecret, "payments:write",
+		func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Method         string `json:"method"`
+				AmountCents    int64  `json:"amountCents"`
+				Currency       string `json:"currency"`
+				ExternalID     string `json:"externalId"`
+				IdempotencyKey string `json:"idempotencyKey"`
+				PersonID       string `json:"personId"`
+				PartnerID      string `json:"partnerId"`
+			}
+			if err := platform.DecodeJSON(r, &body); err != nil {
+				platform.RespondError(w, http.StatusBadRequest, "invalid body")
+				return
+			}
+			receipt, err := svc.EnqueueTransaction(r.Context(), platform.ClaimsFrom(r).ProviderID,
+				body.PartnerID, body.PersonID, body.Method, body.AmountCents,
+				body.Currency, body.ExternalID, body.IdempotencyKey)
+			if writeErr(w, err) {
+				return
+			}
+			platform.WriteJSON(w, http.StatusAccepted, map[string]any{"command": receipt})
+		}))
+	mux.HandleFunc("POST /api/v1/payments/{id}/refunds", platform.RequireScope(jwtSecret, "payments:write",
+		func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				IdempotencyKey string `json:"idempotencyKey"`
+			}
+			if err := platform.DecodeJSON(r, &body); err != nil {
+				platform.RespondError(w, http.StatusBadRequest, "invalid body")
+				return
+			}
+			receipt, err := svc.EnqueueRefund(r.Context(), platform.ClaimsFrom(r).ProviderID,
+				r.PathValue("id"), body.IdempotencyKey)
+			if writeErr(w, err) {
+				return
+			}
+			platform.WriteJSON(w, http.StatusAccepted, map[string]any{"command": receipt})
+		}))
+
 	// ---- captures ----
 	mux.HandleFunc("GET /api/v1/captures", platform.RequireScope(jwtSecret, "payments:read",
 		func(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +210,10 @@ func writeErr(w http.ResponseWriter, err error) bool {
 		platform.RespondError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, domain.ErrConflict):
 		platform.RespondError(w, http.StatusConflict, "conflict")
+	case errors.Is(err, domain.ErrInvalidTransition):
+		platform.RespondError(w, http.StatusConflict, "invalid transition")
+	case errors.Is(err, domain.ErrUnavailable):
+		platform.RespondError(w, http.StatusServiceUnavailable, "command bus unavailable")
 	case errors.Is(err, domain.ErrInvalidInput):
 		platform.RespondError(w, http.StatusBadRequest, "invalid input")
 	default:
