@@ -34,6 +34,7 @@ import { BrandProvider } from '@shared/components/BrandProvider'
 import { StatCard } from '@shared/components/StatCard'
 import { ModuleCard } from '@shared/components/ModuleCard'
 import { StatusWidget } from '@shared/components/StatusWidget'
+import { ExecutiveHero } from '@shared/components/ExecutiveHero'
 import { Directory } from '@shared/sections/Directory'
 import { Partners } from '@shared/sections/Partners'
 import { Users } from '@shared/sections/Users'
@@ -216,25 +217,25 @@ export function App() {
     >
       {activeTab === 'overview' && (
         <div className="space-y-8">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">Visão geral</h1>
-            <p className="mt-1 text-sm text-fg-500">Plataforma unificada de tecnologia financeira.</p>
-          </div>
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Módulos ativos" value={modules.filter((m) => m.status === 'implemented').length} />
-            <StatCard label="Parceiros" value={stats.partners ?? '—'} />
-            <StatCard label="Pessoas" value={stats.persons ?? '—'} />
-            <StatCard label="Propostas" value={stats.proposals ?? '—'} />
-            <StatCard label="Pagamentos" value={stats.payments ?? '—'} />
-            <StatCard label="Ativos" value={stats.assets ?? '—'} />
-            <StatCard label="Eventos de auditoria" value={stats.auditEvents ?? '—'} />
-            <StatCard label="Recebíveis em aberto" value={stats.openReceivables ?? '—'} />
-            <StatCard label="Links ativos" value={stats.activeLinks ?? '—'} />
-            <StatCard label="Escopos" value={scopes.length} />
-          </section>
+          <ExecutiveHero onNavigateTab={(t) => setTab(t as Tab)} />
           <StatusWidget />
           <section>
-            <h2 className="text-lg font-medium">Módulos da plataforma</h2>
+            <h2 className="text-lg font-medium text-white">Métricas de inventário &amp; sistema</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <StatCard label="Módulos ativos" value={modules.filter((m) => m.status === 'implemented').length} />
+              <StatCard label="Parceiros" value={stats.partners ?? '—'} />
+              <StatCard label="Pessoas" value={stats.persons ?? '—'} />
+              <StatCard label="Propostas" value={stats.proposals ?? '—'} />
+              <StatCard label="Pagamentos" value={stats.payments ?? '—'} />
+              <StatCard label="Ativos" value={stats.assets ?? '—'} />
+              <StatCard label="Eventos de auditoria" value={stats.auditEvents ?? '—'} />
+              <StatCard label="Recebíveis em aberto" value={stats.openReceivables ?? '—'} />
+              <StatCard label="Links ativos" value={stats.activeLinks ?? '—'} />
+              <StatCard label="Escopos" value={scopes.length} />
+            </div>
+          </section>
+          <section>
+            <h2 className="text-lg font-medium text-white">Módulos da plataforma</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {modules.map((mod) => (
                 <ModuleCard key={mod.id} title={mod.label}
