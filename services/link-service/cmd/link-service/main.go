@@ -49,6 +49,7 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "link-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// PAY-R08: charge-link events require the provisioned link stream.
 				if err := platform.EnsureStream(ctx, js, "link"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}

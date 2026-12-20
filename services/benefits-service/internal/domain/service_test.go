@@ -10,13 +10,13 @@ type fakeStore struct {
 	balance    int64
 	accounts   map[string]bool
 	plans      map[string]bool
-	offers     map[string]bool
+	offers     map[string]*Offer
 	entriesErr error
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		accounts: map[string]bool{}, plans: map[string]bool{}, offers: map[string]bool{},
+		accounts: map[string]bool{}, plans: map[string]bool{}, offers: map[string]*Offer{},
 	}
 }
 
@@ -40,14 +40,28 @@ func (f *fakeStore) ListPlans(ctx context.Context, providerID string) ([]Plan, e
 	return nil, nil
 }
 func (f *fakeStore) UpsertOffer(ctx context.Context, providerID string, o *Offer) error {
-	f.offers[o.PartnerName+":"+o.Title] = true
+	key := providerID + ":" + o.PartnerName + ":" + o.Title
+	if existing, ok := f.offers[key]; ok {
+		existing.Category = o.Category
+		existing.PointsCost = o.PointsCost
+		existing.PriceCents = o.PriceCents
+		existing.Available = o.Available
+		return nil
+	}
+	cp := *o
+	f.offers[key] = &cp
 	return nil
 }
 func (f *fakeStore) ListOffers(ctx context.Context, providerID string) ([]Offer, error) {
 	return nil, nil
 }
 func (f *fakeStore) OfferExists(ctx context.Context, providerID, offerID string) (bool, error) {
-	return f.offers[offerID], nil
+	for key, offer := range f.offers {
+		if key[:len(providerID)] == providerID && offer.ID == offerID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 func (f *fakeStore) CreateConsent(ctx context.Context, providerID string, c *OfferConsent) error {
 	return nil
@@ -62,6 +76,7 @@ func (f fakePersons) PersonExists(ctx context.Context, providerID, personID stri
 	return f.exists, nil
 }
 
+// BEN-R02: direction is closed and points must be positive.
 func TestPointsEntryValidation(t *testing.T) {
 	svc := NewService(newFakeStore(), fakePersons{})
 	ctx := context.Background()
@@ -78,6 +93,7 @@ func TestPointsEntryValidation(t *testing.T) {
 	}
 }
 
+// BEN-R01: first balance read provisions a zero-balance account.
 func TestPointsAccountAutoProvision(t *testing.T) {
 	svc := NewService(newFakeStore(), fakePersons{})
 	accID, bal, err := svc.PointsBalance(context.Background(), "prov", "per-1")
@@ -89,6 +105,7 @@ func TestPointsAccountAutoProvision(t *testing.T) {
 	}
 }
 
+// BEN-R03: plan names are required/unique and monthly amounts cannot be negative.
 func TestPlanValidation(t *testing.T) {
 	svc := NewService(newFakeStore(), fakePersons{})
 	ctx := context.Background()
@@ -106,23 +123,50 @@ func TestPlanValidation(t *testing.T) {
 	}
 }
 
+// BEN-R05/BEN-R06: consent is rejected unless offer and person exist in the tenant.
 func TestConsentCrossChecks(t *testing.T) {
 	store := newFakeStore()
 	svc := NewService(store, fakePersons{exists: true})
 	ctx := context.Background()
-	store.offers["par:Lanche"] = true
+	offer, err := svc.UpsertOffer(ctx, "prov", "par", "Lanche", "food", nil, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// unknown offer
 	if _, err := svc.CreateConsent(ctx, "prov", "nope", "per-1", "app", true); !errors.Is(err, ErrNotFound) {
 		t.Error("consent on unknown offer accepted")
 	}
 	// ok
-	if _, err := svc.CreateConsent(ctx, "prov", "par:Lanche", "per-1", "app", true); err != nil {
+	if _, err := svc.CreateConsent(ctx, "prov", offer.ID, "per-1", "app", true); err != nil {
 		t.Fatalf("valid consent: %v", err)
 	}
 	// unknown person
 	svc2 := NewService(store, fakePersons{exists: false})
-	if _, err := svc2.CreateConsent(ctx, "prov", "par:Lanche", "ghost", "app", true); !errors.Is(err, ErrNotFound) {
+	if _, err := svc2.CreateConsent(ctx, "prov", offer.ID, "ghost", "app", true); !errors.Is(err, ErrNotFound) {
 		t.Error("consent on unknown person accepted")
+	}
+}
+
+func TestOfferUpsertIdempotencyKey(t *testing.T) {
+	store := newFakeStore()
+	svc := NewService(store, fakePersons{})
+	ctx := context.Background()
+	// BEN-R04: provider + partner name + title identifies the catalog row across retries.
+	if _, err := svc.UpsertOffer(ctx, "prov", "par", "Lanche", "food", nil, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpsertOffer(ctx, "prov", "par", "Lanche", "snack", nil, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.offers) != 1 {
+		t.Fatalf("upsert created %d rows, want 1", len(store.offers))
+	}
+	stored := store.offers["prov:par:Lanche"]
+	if stored.Category != "snack" || stored.Available {
+		t.Fatalf("upsert did not update existing row: %+v", stored)
+	}
+	if _, err := svc.UpsertOffer(ctx, "prov", "par", "Lanche", "", nil, nil, true); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("missing category: %v", err)
 	}
 }

@@ -75,8 +75,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
-// CreatePerson registers a person in the tenant. Document uniqueness is
-// enforced per provider (monolith rule: UNIQUE(provider_id, document)).
+// TEN-R05/TEN-R06/TEN-R10: person creation stores only directory fields, validates kind and keeps document uniqueness per tenant.
 func (s *Service) CreatePerson(ctx context.Context, providerID, partnerID, kind, name, document, email string) (*Person, error) {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	name = strings.TrimSpace(name)
@@ -98,16 +97,17 @@ func (s *Service) CreatePerson(ctx context.Context, providerID, partnerID, kind,
 	return p, nil
 }
 
+// TEN-R07: person reads are filtered by provider tenant.
 func (s *Service) GetPerson(ctx context.Context, providerID, id string) (*Person, error) {
 	return s.store.GetPerson(ctx, providerID, id)
 }
 
+// TEN-R07: person searches are filtered by provider tenant.
 func (s *Service) ListPersons(ctx context.Context, providerID, q string) ([]Person, error) {
 	return s.store.ListPersons(ctx, providerID, q)
 }
 
-// AddRelationship links two persons that must both exist inside the
-// same tenant (no cross-tenant or self links — monolith rule).
+// TEN-R08: relationships require distinct persons existing in the same tenant and a non-empty kind.
 func (s *Service) AddRelationship(ctx context.Context, providerID, personID, relatedID, kind string) (*Relationship, error) {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if providerID == "" || kind == "" || personID == relatedID {
@@ -128,6 +128,7 @@ func (s *Service) AddRelationship(ctx context.Context, providerID, personID, rel
 	return r, nil
 }
 
+// TEN-R09: relationship listing exposes links in both directions inside the tenant.
 func (s *Service) ListRelationships(ctx context.Context, providerID, personID string) ([]Relationship, error) {
 	if providerID == "" || personID == "" {
 		return nil, ErrInvalidInput

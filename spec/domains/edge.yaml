@@ -1,0 +1,116 @@
+domain: edge
+prefix: EDG
+summary: API gateway routing, edge authentication, public checkout, realtime tenant-scoped fan-out and platform
+  health aggregation.
+patterns:
+- ports-and-adapters
+- facade
+- proxy
+- observer
+entities:
+  Route:
+  - prefix
+  - upstream
+  PlatformStatus:
+  - overall
+  - services
+  - health
+  - time
+  RealtimeEnvelope:
+  - subject
+  - event
+  - time
+  CheckoutPage:
+  - token
+  - method
+  - amount_cents
+  - description
+states: 'na: routes are static configuration, realtime envelopes are transient and checkout state belongs to payment
+  links'
+permissions:
+  payer:
+  - use_public_checkout
+  backoffice_operator:
+  - call_protected_api
+  - read_platform_modules
+  - read_service_status
+  - subscribe_realtime
+  partner_user:
+  - call_protected_api
+  - subscribe_realtime
+  service_account:
+  - call_internal_upstream_directly
+rules:
+  EDG-R01: Gateway route resolution uses the longest configured API prefix and sends the request only to the mapped
+    upstream service.
+  EDG-R02: Paths under /internal/ are never reachable through the gateway, even when an upstream implements them.
+  EDG-R03: Only login, invite resolve/accept, public payment-link APIs and aggregate platform status are public;
+    every other routed API requires a valid JWT.
+  EDG-R04: An unrouted path returns 404, an unavailable upstream returns 502, and every proxied request carries
+    the incoming or a generated X-Request-Id.
+  EDG-R05: Aggregate platform status probes every upstream readiness endpoint with bounded timeout and reports degraded
+    when any service is not ready.
+  EDG-R06: Per-service platform status requires a valid JWT and returns upstream liveness/readiness bodies, HTTP
+    status and probe latency.
+  EDG-R07: Realtime WebSocket connections require a valid token and forward only events whose payload providerId
+    matches the connection tenant; slow clients drop messages instead of blocking fan-out.
+  EDG-R08: The public checkout page is served with no-store caching, uses the payment-link token as its only credential
+    and offers only sandbox payment methods without collecting PAN data.
+  EDG-R09: Load and chaos test traffic enters exclusively through the gateway public API with a unique idempotency
+    key per mutation; direct database writes are not a valid chaos input because they bypass the transactional outbox.
+use_cases:
+  EDG-UC01:
+    priority: P1
+    story: Client reaches domain services through one authenticated edge
+    rules:
+    - EDG-R01
+    - EDG-R02
+    - EDG-R03
+    - EDG-R04
+    acceptance:
+    - Given a users API path, when it enters the gateway, then the longest prefix selects authn
+    - Given an internal path, when it enters the gateway, then it returns not found
+    - Given a protected API without a valid JWT, when it enters the gateway, then it is unauthorized
+  EDG-UC02:
+    priority: P2
+    story: Operator observes platform health through the gateway
+    rules:
+    - EDG-R05
+    - EDG-R06
+    acceptance:
+    - Given one unavailable upstream, when aggregate status is requested, then overall status is degraded
+    - Given a valid token, when one service status is requested, then liveness and readiness details include latency
+  EDG-UC03:
+    priority: P2
+    story: Tenant user receives only realtime events of the same tenant
+    rules:
+    - EDG-R07
+    acceptance:
+    - Given connections for two tenants, when an event for tenant A is broadcast, then only the tenant A connection
+      receives it
+    - Given a slow full client channel, when an event is broadcast, then the fan-out is not blocked
+  EDG-UC04:
+    priority: P1
+    story: Payer opens a public payment-link checkout
+    rules:
+    - EDG-R08
+    - PAY-R07
+    - PAY-R08
+    acceptance:
+    - Given a payment-link token, when the checkout page is served, then it is no-store and uses the token as credential
+    - Given the checkout form, when payment is submitted, then only pix, boleto or card method is sent without PAN
+      fields
+  EDG-UC04:
+    priority: P3
+    story: Operator generates scalable chaos load through the public API
+    rules:
+    - EDG-R09
+    acceptance:
+    - Given the load generator runs against the stack, when it creates mutations, then every mutation is a gateway API call with a unique idempotency key
+    - Given a chaos input proposal, when it writes directly to a service database, then it is rejected as invalid
+edge_cases:
+- Overlapping route prefixes -> EDG-R01
+- Upstream DNS or TCP failure -> EDG-R04
+- One slow readiness probe -> EDG-R05
+- Malformed event without providerId -> EDG-R07
+- Shared payment-link token -> EDG-R08

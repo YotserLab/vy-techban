@@ -58,8 +58,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
-// RecordEvent appends one consumed event to the trail. Duplicate
-// deliveries (same stream+seq) are acknowledged silently.
+// AUD-R01/AUD-R02/AUD-R03: valid stream metadata is appended once; replay is idempotent and rows remain terminal.
 func (s *Service) RecordEvent(ctx context.Context, providerID, stream, subject string, seq uint64, payload string) error {
 	if stream == "" || subject == "" || seq == 0 {
 		return ErrInvalidInput

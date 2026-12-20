@@ -20,7 +20,7 @@ func GenerateMFASecret() (string, error) {
 	return strings.TrimRight(base32.StdEncoding.EncodeToString(buf), "="), nil
 }
 
-// TOTPCode computes the RFC 6238 code (SHA-1, 30s step, 6 digits) for ts.
+// IAM-R04: TOTP uses RFC 6238 SHA-1 six-digit codes in 30-second windows.
 func TOTPCode(secret string, ts time.Time) (string, error) {
 	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(secret))
 	if err != nil {
@@ -37,7 +37,7 @@ func TOTPCode(secret string, ts time.Time) (string, error) {
 	return fmt.Sprintf("%06d", code%1000000), nil
 }
 
-// VerifyTOTP accepts codes within +/-1 step of the current window.
+// IAM-R04: verification accepts only ±1 30-second step tolerance.
 func VerifyTOTP(secret, code string) bool {
 	now := time.Now().UTC()
 	for _, offset := range []time.Duration{-30 * time.Second, 0, 30 * time.Second} {

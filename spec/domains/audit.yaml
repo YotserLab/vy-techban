@@ -1,0 +1,46 @@
+domain: audit
+prefix: AUD
+summary: Immutable tenant-aware audit trail for events consumed from sibling service streams.
+patterns:
+- ports-and-adapters
+- repository
+- observer
+entities:
+  AuditEvent:
+  - id
+  - provider_id
+  - stream
+  - seq
+  - subject
+  - payload
+  - received_at
+states: 'na: audit rows are append-only terminal records'
+permissions:
+  backoffice_operator:
+  - read_audit
+  service_account:
+  - record_event
+  system_admin:
+  - read_audit_cross_tenant
+rules:
+  AUD-R01: Recording an audit event requires non-empty stream, subject and positive stream sequence.
+  AUD-R02: The pair stream and sequence is the idempotency key; a duplicate delivery is acknowledged without another
+    audit row.
+  AUD-R03: Audit rows are append-only terminal records and the service does not emit audit events about its own
+    records.
+use_cases:
+  AUD-UC01:
+    priority: P1
+    story: Consumer records each domain event exactly once in the audit trail
+    rules:
+    - AUD-R01
+    - AUD-R02
+    - AUD-R03
+    acceptance:
+    - Given a new stream sequence, when an event is consumed, then an immutable audit row is recorded
+    - Given the same stream and sequence redelivered, when consumed again, then no duplicate row is created
+    - Given a missing subject or zero sequence, when recording is attempted, then it is invalid
+edge_cases:
+- JetStream redelivery after audit commit -> AUD-R02
+- Same sequence in different streams -> AUD-R02
+- Malformed event metadata -> AUD-R01

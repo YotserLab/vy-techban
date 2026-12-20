@@ -1,0 +1,109 @@
+domain: benefits
+prefix: BEN
+summary: TechBanPoints ledger, recurring-benefit plans, marketplace offers and LGPD offer consents.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+entities:
+  PointsAccount:
+  - id
+  - provider_id
+  - person_id
+  - balance
+  - created_at
+  PointsEntry:
+  - id
+  - provider_id
+  - account_id
+  - direction
+  - points
+  - reason
+  - created_at
+  Plan:
+  - id
+  - provider_id
+  - name
+  - description
+  - monthly_cents
+  - active
+  - created_at
+  Offer:
+  - id
+  - provider_id
+  - partner_name
+  - title
+  - category
+  - points_cost
+  - price_cents
+  - available
+  - acquisition_source
+  - created_at
+  OfferConsent:
+  - id
+  - provider_id
+  - offer_id
+  - person_id
+  - source
+  - granted
+  - created_at
+states: 'na: points entries are append-only facts and catalog flags do not model a business state machine'
+permissions:
+  backoffice_operator:
+  - manage_points
+  - manage_plans
+  - manage_marketplace
+  - read_benefits
+  partner_user:
+  - read_benefits
+  service_account:
+  - read_points
+rules:
+  BEN-R01: Reading a points balance requires tenant and person and auto-provisions the points account on first use.
+  BEN-R02: A points entry accepts only earn, redeem or expire with points > 0, and non-earn movements enforce sufficient
+    balance inside the store transaction.
+  BEN-R03: Plan creation requires tenant and non-empty trimmed name, monthly_cents >= 0, starts active and enforces
+    name uniqueness per provider.
+  BEN-R04: Offer upsert requires tenant, partner name, title and category and uses the tuple provider, partner name
+    and title as its idempotency key.
+  BEN-R05: Offer consent requires tenant, offer, person and source, and both offer and person must exist in the
+    same tenant before recording.
+  BEN-R06: Offer consent stores only the consent source, granted flag, timestamp and cross-service person reference
+    needed for LGPD traceability.
+use_cases:
+  BEN-UC01:
+    priority: P1
+    story: Operator posts benefit points safely
+    rules:
+    - BEN-R01
+    - BEN-R02
+    acceptance:
+    - Given a person without a points account, when balance is read, then an account is provisioned with zero balance
+    - Given zero points or an unknown direction, when posting is attempted, then it is invalid
+    - Given insufficient balance, when redeem or expire is attempted, then the store rejects it transactionally
+  BEN-UC02:
+    priority: P2
+    story: Operator manages plans and marketplace offers
+    rules:
+    - BEN-R03
+    - BEN-R04
+    acceptance:
+    - Given a valid plan, when it is created, then it starts active
+    - Given the same plan name in the provider, when creation is repeated, then it conflicts
+    - Given the same partner and title, when an offer is upserted, then the existing catalog entry is updated idempotently
+  BEN-UC03:
+    priority: P1
+    story: Operator records LGPD consent for an offer
+    rules:
+    - BEN-R05
+    - BEN-R06
+    acceptance:
+    - Given an unknown offer, when consent is created, then it is not found
+    - Given a person missing in the tenant, when consent is created, then it is not found
+    - Given valid offer and person, when consent is created, then source, granted flag and timestamp are persisted
+edge_cases:
+- First points balance read -> BEN-R01
+- Redeem more points than available -> BEN-R02
+- Duplicate plan name -> BEN-R03
+- Repeated marketplace catalog import -> BEN-R04
+- Consent for cross-tenant person -> BEN-R05

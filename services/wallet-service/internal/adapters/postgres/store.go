@@ -92,7 +92,7 @@ func (s *Store) Balance(ctx context.Context, accountID string) (int64, error) {
 	return bal, err
 }
 
-// PostEntry appends an immutable posting. Ownership and sufficient
+// WAL-R04, WAL-R05, WAL-R06: PostEntry appends an immutable posting. Ownership and sufficient
 // balance are verified inside the same transaction. A posting that
 // names a payment_id is idempotent: a replay returns the existing
 // entry instead of double-posting (see 0003_wallet.sql).

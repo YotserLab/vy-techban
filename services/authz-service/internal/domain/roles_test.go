@@ -2,6 +2,7 @@ package domain
 
 import "testing"
 
+// IAM-R12: the role catalog grants wildcard only to system_admin.
 func TestScopesSystemAdminWildcard(t *testing.T) {
 	s := Scopes("system_admin")
 	if len(s) != 1 || s[0] != "*" {
@@ -21,6 +22,7 @@ func TestScopesProviderAdmin(t *testing.T) {
 	}
 }
 
+// IAM-R12: partner and viewer roles are least-privilege; unknown roles are not mintable by the service.
 func TestScopesLeastPrivilege(t *testing.T) {
 	if got := Scopes("partner_user"); len(got) != 1 || got[0] != "portal:read" {
 		t.Fatalf("partner_user scopes = %v", got)

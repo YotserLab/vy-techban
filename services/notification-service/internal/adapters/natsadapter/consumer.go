@@ -55,8 +55,7 @@ func (c *Consumer) consume(ctx context.Context, stream string, it jetstream.Mess
 		providerID := eventProvider(msg.Data())
 		if _, err := c.svc.NotifyEvent(ctx, providerID, msg.Subject(), string(msg.Data())); err != nil {
 			c.log.Warn("notify event failed", "subject", msg.Subject(), "err", err)
-			// Nack with redelivery: a transient store failure must not
-			// drop the event (at-least-once; chaos target).
+			// NTF-R03: store failure is negatively acknowledged so JetStream redelivers at least once.
 			_ = msg.Nak()
 			continue
 		}

@@ -94,6 +94,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 
 func (s *Service) CreateAccount(ctx context.Context, providerID, personID, partnerID, kind, currency string) (*Account, error) {
 	kind, currency = strings.ToLower(strings.TrimSpace(kind)), strings.ToUpper(strings.TrimSpace(currency))
+	// WAL-R01
 	if providerID == "" {
 		return nil, ErrInvalidInput
 	}
@@ -122,6 +123,7 @@ func (s *Service) Balance(ctx context.Context, providerID, accountID string) (in
 	if err != nil {
 		return 0, err
 	}
+	// WAL-R02
 	if owner != providerID {
 		return 0, ErrNotFound // cross-tenant reads are indistinguishable
 	}
@@ -131,6 +133,7 @@ func (s *Service) Balance(ctx context.Context, providerID, accountID string) (in
 // PostEntry appends an immutable ledger posting. The adapter checks
 // sufficient balance for debits inside the same transaction.
 func (s *Service) PostEntry(ctx context.Context, providerID, accountID, direction string, amountCents int64, reference, paymentID string) (*LedgerEntry, error) {
+	// WAL-R03
 	if direction != "credit" && direction != "debit" || amountCents <= 0 {
 		return nil, ErrInvalidInput
 	}
@@ -153,6 +156,7 @@ func (s *Service) ListEntries(ctx context.Context, providerID, accountID string)
 // exist inside the tenant (monolith rule).
 func (s *Service) CreateScheduledPayment(ctx context.Context, providerID, accountID, beneficiary string, amountCents int64, scheduledFor, createdBy string) (*ScheduledPayment, error) {
 	beneficiary = strings.TrimSpace(beneficiary)
+	// WAL-R07
 	if providerID == "" || beneficiary == "" || amountCents <= 0 || scheduledFor == "" {
 		return nil, ErrInvalidInput
 	}
@@ -163,6 +167,7 @@ func (s *Service) CreateScheduledPayment(ctx context.Context, providerID, accoun
 	sp := &ScheduledPayment{
 		ID: platform.NewID(), AccountID: accountID, Beneficiary: beneficiary,
 		AmountCents: amountCents, ScheduledFor: scheduledFor,
+		// WAL-R08
 		Status: "scheduled", CreatedAt: nowRFC3339(),
 	}
 	if err := s.store.CreateScheduledPayment(ctx, providerID, sp, createdBy); err != nil {

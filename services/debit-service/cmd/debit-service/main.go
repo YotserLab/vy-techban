@@ -48,6 +48,7 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "debit-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// PAY-R10: recurring-debit events require the provisioned debit stream.
 				if err := platform.EnsureStream(ctx, js, "debit"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}

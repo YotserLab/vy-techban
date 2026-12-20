@@ -1,0 +1,785 @@
+T01:
+  title: Adopted platform foundation and service wiring
+  decisions:
+  - D01
+  - D02
+  - D03
+  - D04
+  - D05
+  - D06
+  - D07
+  - D08
+  - D09
+  - D10
+  - D11
+  - D12
+  - D13
+  - D14
+  - D15
+  - D16
+  files:
+  - pkg/platform
+  - pkg/platform/config.go
+  - pkg/platform/health.go
+  - pkg/platform/http.go
+  - pkg/platform/httpclient.go
+  - pkg/platform/httpjson.go
+  - pkg/platform/id.go
+  - pkg/platform/jwt.go
+  - pkg/platform/logger.go
+  - pkg/platform/metrics.go
+  - pkg/platform/migrate.go
+  - pkg/platform/nats.go
+  - pkg/platform/otel.go
+  - pkg/platform/outbox.go
+  - pkg/platform/postgres.go
+  - pkg/platform/resilient.go
+  - services
+  - services/authn-service/cmd/authn-service/main.go
+  - services/authz-service/cmd/authz-service/main.go
+  - services/authz-service/internal/ports/ports.go
+  - web/shared/lib/brand.ts
+  status: done
+T02:
+  title: Adopted proposal workflow
+  story: COM-UC01
+  rules:
+  - COM-R03
+  - COM-R04
+  - COM-R05
+  depends_on:
+  - T01
+  files:
+  - services/commercial-service/internal/domain/service.go
+  - services/commercial-service/internal/adapters/postgres/store.go
+  - services/commercial-service/cmd/commercial-service/main.go
+  - services/commercial-service/internal/adapters/httpapi/router.go
+  status: done
+T03:
+  title: Adopted tariff administration
+  story: COM-UC02
+  rules:
+  - COM-R06
+  - COM-R07
+  depends_on:
+  - T01
+  files:
+  - services/commercial-service/internal/domain/service.go
+  - services/commercial-service/internal/adapters/postgres/store.go
+  status: done
+T04:
+  title: Adopted CRM funnel
+  story: COM-UC03
+  rules:
+  - COM-R08
+  - COM-R09
+  depends_on:
+  - T01
+  files:
+  - services/commercial-service/internal/domain/service.go
+  status: done
+T05:
+  title: Adopted representative administration
+  story: COM-UC04
+  rules:
+  - COM-R01
+  - COM-R02
+  depends_on:
+  - T01
+  files:
+  - services/commercial-service/internal/domain/service.go
+  - services/commercial-service/internal/adapters/postgres/store.go
+  status: done
+T06:
+  title: Adopted deterministic product quotes
+  story: PRD-UC01
+  rules:
+  - PRD-R01
+  - PRD-R02
+  - PRD-R03
+  depends_on:
+  - T01
+  files:
+  - services/products-service/internal/domain/service.go
+  status: done
+T07:
+  title: Adopted product contract lifecycle
+  story: PRD-UC02
+  rules:
+  - PRD-R04
+  - PRD-R05
+  - PRD-R06
+  - PRD-R07
+  depends_on:
+  - T01
+  files:
+  - services/products-service/internal/domain/service.go
+  - services/products-service/internal/adapters/postgres/store.go
+  - services/products-service/cmd/products-service/main.go
+  - services/products-service/internal/adapters/httpapi/router.go
+  status: done
+T08:
+  title: Adopted sandbox payments and captures
+  story: PAY-UC01
+  rules:
+  - PAY-R01
+  - PAY-R02
+  - PAY-R03
+  - PAY-R04
+  - PAY-R05
+  depends_on:
+  - T01
+  files:
+  - services/charge-service/internal/domain/service.go
+  - services/charge-service/internal/adapters/postgres/store.go
+  status: done
+T09:
+  title: Adopted public payment links
+  story: PAY-UC02
+  rules:
+  - PAY-R06
+  - PAY-R07
+  - PAY-R08
+  - PAY-R09
+  depends_on:
+  - T08
+  files:
+  - services/link-service/internal/domain/service.go
+  - services/link-service/internal/adapters/postgres/store.go
+  - services/link-service/cmd/link-service/main.go
+  - services/link-service/internal/adapters/httpapi/router.go
+  status: done
+T10:
+  title: Adopted recurring debits
+  story: PAY-UC03
+  rules:
+  - PAY-R10
+  depends_on:
+  - T01
+  files:
+  - services/debit-service/internal/domain/service.go
+  - services/debit-service/cmd/debit-service/main.go
+  - services/debit-service/internal/adapters/httpapi/router.go
+  - services/debit-service/internal/adapters/postgres/store.go
+  status: done
+T11:
+  title: Adopted card tokenization
+  story: PAY-UC04
+  rules:
+  - PAY-R11
+  - PAY-R12
+  - PAY-R13
+  - PAY-R14
+  depends_on:
+  - T01
+  files:
+  - services/vault-service/internal/domain/service.go
+  - services/vault-service/cmd/vault-service/main.go
+  - services/vault-service/internal/adapters/httpapi/router.go
+  - services/vault-service/internal/adapters/postgres/store.go
+  status: done
+T12:
+  title: Adopted wallet ledger
+  story: WAL-UC01
+  rules:
+  - WAL-R01
+  - WAL-R02
+  - WAL-R03
+  - WAL-R04
+  - WAL-R05
+  - WAL-R06
+  depends_on:
+  - T01
+  files:
+  - services/wallet-service/internal/domain/service.go
+  - services/wallet-service/internal/adapters/postgres/store.go
+  - services/wallet-service/cmd/wallet-service/main.go
+  - services/wallet-service/internal/adapters/httpapi/router.go
+  status: done
+T13:
+  title: Adopted scheduled wallet payments
+  story: WAL-UC02
+  rules:
+  - WAL-R07
+  - WAL-R08
+  depends_on:
+  - T12
+  files:
+  - services/wallet-service/internal/domain/service.go
+  status: done
+T14:
+  title: Adopted settlement saga
+  story: SET-UC01
+  rules:
+  - SET-R01
+  - SET-R02
+  - SET-R03
+  - SET-R04
+  - SET-R05
+  - SET-R06
+  depends_on:
+  - T12
+  files:
+  - services/settlement-service/internal/domain/service.go
+  - services/settlement-service/internal/adapters/postgres/store.go
+  - services/settlement-service/cmd/settlement-service/main.go
+  - services/settlement-service/internal/adapters/httpapi/router.go
+  status: done
+T15:
+  title: Adopted anticipation simulation
+  story: SET-UC02
+  rules:
+  - SET-R07
+  - SET-R08
+  - SET-R10
+  depends_on:
+  - T14
+  files:
+  - services/settlement-service/internal/domain/service.go
+  status: done
+T16:
+  title: Adopted reconciliation reports
+  story: SET-UC03
+  rules:
+  - SET-R09
+  depends_on:
+  - T14
+  files:
+  - services/settlement-service/internal/domain/service.go
+  status: done
+T17:
+  title: Introduce builders for proposals and contracts
+  type: refactor
+  justification: Centralize aggregate construction invariants without changing existing behavior
+  affects_rules:
+  - COM-R03
+  - PRD-R05
+  - PRD-R06
+  depends_on:
+  - T16
+  files:
+  - services/commercial-service/internal/domain/proposal_builder.go
+  - services/commercial-service/internal/domain/service.go
+  - services/commercial-service/internal/domain/service_test.go
+  - services/products-service/internal/domain/contract_builder.go
+  - services/products-service/internal/domain/service.go
+  - services/products-service/internal/domain/service_test.go
+  status: done
+T18:
+  title: Introduce acquirer factory and fee strategies
+  type: refactor
+  justification: Make payment-method families and fee calculations swappable while preserving deterministic sandbox
+    behavior
+  affects_rules:
+  - PAY-R01
+  - PAY-R04
+  - PRD-R02
+  - SET-R08
+  depends_on:
+  - T17
+  files:
+  - services/charge-service/internal/domain/acquirer.go
+  - services/charge-service/internal/domain/fees.go
+  - services/charge-service/internal/domain/service.go
+  - services/charge-service/internal/domain/service_test.go
+  - services/products-service/internal/domain/fees.go
+  - services/products-service/internal/domain/service.go
+  - services/products-service/internal/domain/service_test.go
+  - services/settlement-service/internal/domain/fees.go
+  - services/settlement-service/internal/domain/service.go
+  - services/settlement-service/internal/domain/service_test.go
+  status: done
+T19:
+  title: Queue transaction and full-refund commands
+  story: PAY-UC05
+  rules:
+  - PAY-R03
+  - PAY-R15
+  - PAY-R15a
+  - PAY-R15b
+  - PAY-R15c
+  depends_on:
+  - T18
+  files:
+  - services/charge-service/internal/domain/commands.go
+  - services/charge-service/internal/domain/service.go
+  - services/charge-service/internal/domain/service_test.go
+  - services/charge-service/internal/adapters/natsadapter/commands.go
+  - services/charge-service/internal/adapters/postgres/store.go
+  - services/charge-service/internal/adapters/httpapi/router.go
+  - services/charge-service/internal/ports/ports.go
+  - services/charge-service/cmd/charge-service/main.go
+  - services/charge-service/migrations/0003_refunds.sql
+  - pkg/platform/nats.go
+  status: done
+T20:
+  title: Introduce settlement pipeline template methods
+  type: refactor
+  justification: Fix settlement and reconciliation algorithm skeletons while keeping saga compensation steps explicit
+  affects_rules:
+  - SET-R02
+  - SET-R03
+  - SET-R04
+  - SET-R05
+  - SET-R06
+  - SET-R09
+  depends_on:
+  - T18
+  files:
+  - services/settlement-service/internal/domain/pipelines.go
+  - services/settlement-service/internal/domain/service.go
+  - services/settlement-service/internal/domain/service_test.go
+  status: done
+T21:
+  title: Document GoF architecture decisions
+  decisions:
+  - D17
+  - D18
+  - D19
+  - D20
+  depends_on:
+  - T19
+  - T20
+  files:
+  - docs/ARCHITECTURE.md
+  - docs/adr/009-gof-domain-patterns.md
+  - spec/plan.yaml
+  - spec/domains/commercial.yaml
+  - spec/domains/products.yaml
+  - spec/domains/payments.yaml
+  - spec/domains/settlement.yaml
+  status: done
+T22:
+  title: Adopted edge routing and authentication
+  story: EDG-UC01
+  rules:
+  - EDG-R01
+  - EDG-R02
+  - EDG-R03
+  - EDG-R04
+  depends_on:
+  - T01
+  files:
+  - services/api-gateway/internal/domain/routes.go
+  - services/api-gateway/internal/domain/routes_test.go
+  - services/api-gateway/internal/adapters/httpapi/proxy.go
+  - services/api-gateway/cmd/api-gateway/main.go
+  status: done
+T23:
+  title: Adopted edge platform health
+  story: EDG-UC02
+  rules:
+  - EDG-R05
+  - EDG-R06
+  depends_on:
+  - T22
+  files:
+  - services/api-gateway/cmd/api-gateway/main.go
+  - services/api-gateway/internal/adapters/httpapi/proxy.go
+  - services/api-gateway/internal/adapters/httpapi/proxy_test.go
+  status: done
+T24:
+  title: Adopted tenant realtime fan-out
+  story: EDG-UC03
+  rules:
+  - EDG-R07
+  depends_on:
+  - T22
+  files:
+  - services/api-gateway/internal/adapters/realtime/hub.go
+  - services/api-gateway/internal/adapters/natsadapter/publisher.go
+  - services/api-gateway/cmd/api-gateway/main.go
+  - services/api-gateway/internal/adapters/realtime/hub_test.go
+  status: done
+T25:
+  title: Adopted public edge checkout
+  story: EDG-UC04
+  rules:
+  - EDG-R08
+  - PAY-R07
+  - PAY-R08
+  depends_on:
+  - T22
+  files:
+  - services/api-gateway/internal/adapters/httpapi/checkout.go
+  - services/link-service/internal/domain/service.go
+  - services/api-gateway/internal/adapters/httpapi/proxy_test.go
+  status: done
+T26:
+  title: Adopted password and MFA login
+  story: IAM-UC01
+  rules:
+  - IAM-R01
+  - IAM-R02
+  - IAM-R03
+  - IAM-R04
+  depends_on:
+  - T01
+  files:
+  - services/authn-service/internal/domain/service.go
+  - services/authn-service/internal/domain/password.go
+  - services/authn-service/internal/domain/totp.go
+  - services/authn-service/internal/domain/service_test.go
+  - services/authn-service/internal/domain/password_test.go
+  - services/authn-service/internal/domain/totp_test.go
+  - services/authn-service/internal/adapters/upstream/upstream.go
+  - services/authn-service/internal/adapters/httpapi/router.go
+  status: done
+T27:
+  title: Adopted user and session administration
+  story: IAM-UC02
+  rules:
+  - IAM-R05
+  - IAM-R06
+  - IAM-R07
+  depends_on:
+  - T26
+  files:
+  - services/authn-service/internal/domain/service.go
+  - services/authn-service/internal/domain/service_test.go
+  - services/authn-service/internal/adapters/postgres/store.go
+  - services/authn-service/internal/adapters/httpapi/router.go
+  status: done
+T28:
+  title: Adopted user invites
+  story: IAM-UC03
+  rules:
+  - IAM-R08
+  - IAM-R09
+  - IAM-R10
+  depends_on:
+  - T27
+  files:
+  - services/authn-service/internal/domain/service.go
+  - services/authn-service/internal/domain/service_test.go
+  - services/authn-service/internal/adapters/postgres/store.go
+  - services/authn-service/internal/adapters/httpapi/router.go
+  status: done
+T29:
+  title: Adopted authorization tokens and grants
+  story: IAM-UC04
+  rules:
+  - IAM-R11
+  - IAM-R12
+  - IAM-R13
+  depends_on:
+  - T26
+  files:
+  - services/authz-service/internal/domain/service.go
+  - services/authz-service/internal/domain/roles.go
+  - services/authz-service/internal/domain/service_test.go
+  - services/authz-service/internal/domain/roles_test.go
+  - services/authz-service/internal/adapters/postgres/store.go
+  - services/authz-service/internal/adapters/httpapi/router.go
+  status: done
+T30:
+  title: Adopted providers and partners
+  story: TEN-UC01
+  rules:
+  - TEN-R01
+  - TEN-R02
+  - TEN-R03
+  - TEN-R04
+  depends_on:
+  - T01
+  files:
+  - services/provider-service/internal/domain/service.go
+  - services/provider-service/internal/domain/service_test.go
+  - services/provider-service/internal/adapters/postgres/store.go
+  - services/provider-service/internal/adapters/httpapi/router.go
+  - services/provider-service/cmd/provider-service/main.go
+  status: done
+T31:
+  title: Adopted tenant person directory
+  story: TEN-UC02
+  rules:
+  - TEN-R05
+  - TEN-R06
+  - TEN-R07
+  - TEN-R10
+  depends_on:
+  - T30
+  files:
+  - services/person-service/internal/domain/service.go
+  - services/person-service/internal/domain/service_test.go
+  - services/person-service/internal/adapters/postgres/store.go
+  - services/person-service/internal/adapters/httpapi/router.go
+  - services/person-service/cmd/person-service/main.go
+  status: done
+T32:
+  title: Adopted person relationships
+  story: TEN-UC03
+  rules:
+  - TEN-R08
+  - TEN-R09
+  depends_on:
+  - T31
+  files:
+  - services/person-service/internal/domain/service.go
+  - services/person-service/internal/domain/service_test.go
+  - services/person-service/internal/adapters/postgres/store.go
+  - services/person-service/internal/adapters/httpapi/router.go
+  status: done
+T33:
+  title: Adopted equipment assets
+  story: EQP-UC01
+  rules:
+  - EQP-R01
+  - EQP-R02
+  depends_on:
+  - T01
+  files:
+  - services/equipment-service/internal/domain/service.go
+  - services/equipment-service/internal/domain/service_test.go
+  - services/equipment-service/internal/adapters/postgres/store.go
+  - services/equipment-service/internal/adapters/httpapi/router.go
+  - services/equipment-service/cmd/equipment-service/main.go
+  status: done
+T34:
+  title: Adopted payment terminals
+  story: EQP-UC02
+  rules:
+  - EQP-R03
+  - EQP-R04
+  - EQP-R05
+  depends_on:
+  - T33
+  files:
+  - services/equipment-service/internal/domain/service.go
+  - services/equipment-service/internal/domain/service_test.go
+  - services/equipment-service/internal/adapters/postgres/store.go
+  - services/equipment-service/internal/adapters/httpapi/router.go
+  status: done
+T35:
+  title: Adopted benefit points ledger
+  story: BEN-UC01
+  rules:
+  - BEN-R01
+  - BEN-R02
+  depends_on:
+  - T01
+  files:
+  - services/benefits-service/internal/domain/service.go
+  - services/benefits-service/internal/domain/service_test.go
+  - services/benefits-service/internal/adapters/postgres/store.go
+  - services/benefits-service/internal/adapters/httpapi/router.go
+  - services/benefits-service/cmd/benefits-service/main.go
+  status: done
+T36:
+  title: Adopted benefit plans and offers
+  story: BEN-UC02
+  rules:
+  - BEN-R03
+  - BEN-R04
+  depends_on:
+  - T35
+  files:
+  - services/benefits-service/internal/domain/service.go
+  - services/benefits-service/internal/domain/service_test.go
+  - services/benefits-service/internal/adapters/postgres/store.go
+  - services/benefits-service/internal/adapters/httpapi/router.go
+  status: done
+T37:
+  title: Adopted offer consent records
+  story: BEN-UC03
+  rules:
+  - BEN-R05
+  - BEN-R06
+  depends_on:
+  - T35
+  files:
+  - services/benefits-service/internal/domain/service.go
+  - services/benefits-service/internal/domain/service_test.go
+  - services/benefits-service/internal/adapters/upstream/person.go
+  - services/benefits-service/internal/adapters/postgres/store.go
+  - services/benefits-service/internal/adapters/httpapi/router.go
+  status: done
+T38:
+  title: Adopted sandbox notification dispatch
+  story: NTF-UC01
+  rules:
+  - NTF-R01
+  - NTF-R04
+  depends_on:
+  - T01
+  files:
+  - services/notification-service/internal/domain/service.go
+  - services/notification-service/internal/domain/service_test.go
+  - services/notification-service/internal/adapters/postgres/store.go
+  - services/notification-service/internal/adapters/httpapi/router.go
+  - services/notification-service/cmd/notification-service/main.go
+  status: done
+T39:
+  title: Adopted event-driven notifications
+  story: NTF-UC02
+  rules:
+  - NTF-R02
+  - NTF-R03
+  depends_on:
+  - T38
+  files:
+  - services/notification-service/internal/domain/service.go
+  - services/notification-service/internal/adapters/natsadapter/consumer.go
+  - services/notification-service/internal/adapters/postgres/store.go
+  - services/notification-service/internal/adapters/natsadapter/consumer_test.go
+  status: done
+T40:
+  title: Adopted immutable audit consumer
+  story: AUD-UC01
+  rules:
+  - AUD-R01
+  - AUD-R02
+  - AUD-R03
+  depends_on:
+  - T01
+  files:
+  - services/audit-service/internal/domain/service.go
+  - services/audit-service/internal/domain/service_test.go
+  - services/audit-service/internal/adapters/natsadapter/consumer.go
+  - services/audit-service/internal/adapters/postgres/store.go
+  - services/audit-service/internal/adapters/httpapi/router.go
+  - services/audit-service/cmd/audit-service/main.go
+  status: done
+T41:
+  title: Adopted versioned white-label settings
+  story: WHL-UC01
+  rules:
+  - WHL-R01
+  - WHL-R02
+  depends_on:
+  - T01
+  files:
+  - services/whitelabel-service/internal/domain/service.go
+  - services/whitelabel-service/internal/domain/service_test.go
+  - services/whitelabel-service/internal/adapters/postgres/store.go
+  - services/whitelabel-service/internal/adapters/httpapi/router.go
+  - services/whitelabel-service/cmd/whitelabel-service/main.go
+  status: done
+T42:
+  title: Adopted provider reference catalogs
+  story: WHL-UC02
+  rules:
+  - WHL-R03
+  - WHL-R04
+  - WHL-R05
+  depends_on:
+  - T41
+  files:
+  - services/whitelabel-service/internal/domain/service.go
+  - services/whitelabel-service/internal/domain/service_test.go
+  - services/whitelabel-service/internal/adapters/postgres/store.go
+  - services/whitelabel-service/internal/adapters/httpapi/router.go
+  status: done
+T43:
+  title: Adopted maintenance windows
+  story: WHL-UC03
+  rules:
+  - WHL-R06
+  - WHL-R07
+  depends_on:
+  - T41
+  files:
+  - services/whitelabel-service/internal/domain/service.go
+  - services/whitelabel-service/internal/domain/service_test.go
+  - services/whitelabel-service/internal/adapters/postgres/store.go
+  - services/whitelabel-service/internal/adapters/httpapi/router.go
+  status: done
+T44:
+  title: Introduce explicit payment state objects
+  type: refactor
+  justification: Unify manual and refund-driven payment transition guards behind explicit State objects without
+    changing accepted transitions
+  affects_rules:
+  - PAY-R03
+  - PAY-R15b
+  depends_on:
+  - T19
+  files:
+  - services/charge-service/internal/domain/payment_state.go
+  - services/charge-service/internal/domain/service.go
+  - services/charge-service/internal/domain/service_test.go
+  status: done
+T45:
+  title: Compose charge command validation chain
+  type: refactor
+  justification: Replace branching validation growth with an ordered Chain of Responsibility shared before enqueueing
+    and dispatch
+  affects_rules:
+  - PAY-R15a
+  - PAY-R01
+  depends_on:
+  - T44
+  files:
+  - services/charge-service/internal/domain/command_validation.go
+  - services/charge-service/internal/domain/commands.go
+  - services/charge-service/internal/domain/service_test.go
+  status: done
+T46:
+  title: Introduce settlement collaborator mediator
+  type: refactor
+  justification: Coordinate store, wallet and charge collaborators through a mediator while preserving settlement
+    and reconciliation behavior
+  affects_rules:
+  - SET-R04
+  - SET-R09
+  depends_on:
+  - T20
+  parallel: true
+  files:
+  - services/settlement-service/internal/domain/mediator.go
+  - services/settlement-service/internal/domain/service.go
+  - services/settlement-service/internal/domain/pipelines.go
+  - services/settlement-service/internal/domain/service_test.go
+  status: done
+T47:
+  title: Compose resilient HTTP decorators
+  type: refactor
+  justification: Separate retry, circuit-breaking and metrics into composable decorators while preserving existing
+    resilience semantics
+  affects_rules:
+  - SET-R04
+  - PRD-R06
+  depends_on:
+  - T01
+  parallel: true
+  files:
+  - pkg/platform/resilient.go
+  - pkg/platform/resilient_decorators.go
+  - pkg/platform/resilient_test.go
+  status: done
+T48:
+  title: Document second-wave GoF decisions
+  type: refactor
+  justification: Record why the second-wave structural patterns exist and why the remaining GoF patterns are deliberately
+    absent
+  affects_rules:
+  - PAY-R03
+  - PAY-R15a
+  - SET-R04
+  - SET-R09
+  depends_on:
+  - T45
+  - T46
+  - T47
+  files:
+  - docs/adr/010-gof-second-wave.md
+  - docs/ARCHITECTURE.md
+  - spec/plan.yaml
+  status: done
+T49:
+  title: Build parallel API-driven load generator CLI
+  rules: [EDG-R09]
+  decisions: [D20]
+  files:
+  - cmd/loadseed/main.go
+  - cmd/loadseed/main_test.go
+  status: done
+T50:
+  title: Validate load generator against the running stack and document usage
+  rules: [EDG-R09]
+  decisions: [D20]
+  depends_on: [T49]
+  files:
+  - docs/LOADTESTING.md
+  - Makefile
+  status: done

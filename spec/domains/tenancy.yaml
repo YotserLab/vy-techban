@@ -1,0 +1,111 @@
+domain: tenancy
+prefix: TEN
+summary: Provider tenants, white-label partners, customer directory entries and same-tenant person relationships.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+entities:
+  Provider:
+  - id
+  - slug
+  - name
+  - status
+  - created_at
+  Partner:
+  - id
+  - provider_id
+  - slug
+  - name
+  - status
+  - created_at
+  Person:
+  - id
+  - provider_id
+  - partner_id
+  - kind
+  - name
+  - document
+  - email
+  - status
+  - created_at
+  Relationship:
+  - id
+  - provider_id
+  - person_id
+  - related_id
+  - kind
+  - created_at
+states: 'na: status values are validated as a closed set, but the adopted implementation does not enforce transition
+  ordering'
+permissions:
+  system_admin:
+  - create_provider
+  - read_providers
+  backoffice_operator:
+  - manage_partners
+  - manage_persons
+  - read_directory
+  partner_user:
+  - read_directory
+  service_account:
+  - resolve_provider
+  - check_person_exists
+rules:
+  TEN-R01: Provider creation requires non-empty name and slug, normalizes slug to lowercase trimmed form, starts
+    active and enforces globally unique slug.
+  TEN-R02: Provider slug resolution normalizes the requested slug before lookup so authentication uses one canonical
+    tenant key.
+  TEN-R03: Partner creation requires provider, non-empty name and lowercase trimmed slug, starts active and enforces
+    slug uniqueness inside the provider.
+  TEN-R04: Partner status accepts only active, suspended or offboarded and remains scoped to the caller tenant.
+  TEN-R05: Person creation requires tenant, non-empty name and document, accepts only kind pf or pj, trims input
+    and starts active.
+  TEN-R06: Person document is unique per provider while the same document may exist in different providers.
+  TEN-R07: Person reads, searches and relationship reads are filtered by provider tenant.
+  TEN-R08: A relationship requires a non-empty kind, two distinct persons and both persons existing in the same
+    provider tenant.
+  TEN-R09: Listing relationships for a person returns links in both directions of the same tenant.
+  TEN-R10: The person directory stores only kind, name, document, email and tenant/partner references needed for
+    commercial and payment operations; it does not collect sensitive-category data or age data.
+use_cases:
+  TEN-UC01:
+    priority: P1
+    story: System administrator creates a provider tenant and white-label partner
+    rules:
+    - TEN-R01
+    - TEN-R02
+    - TEN-R03
+    - TEN-R04
+    acceptance:
+    - Given mixed-case slug input, when a provider is created, then the stored slug is lowercase and active
+    - Given a duplicate partner slug in the tenant, when creation is attempted, then it conflicts
+    - Given an unsupported partner status, when status update is attempted, then it is rejected
+  TEN-UC02:
+    priority: P1
+    story: Operator registers customers in the tenant directory
+    rules:
+    - TEN-R05
+    - TEN-R06
+    - TEN-R07
+    - TEN-R10
+    acceptance:
+    - Given kind pf and required fields, when a person is created, then it starts active in the tenant
+    - Given the same document in the same provider, when creation is retried, then it conflicts
+    - Given the same document in another provider, when creation occurs, then tenant isolation allows it
+  TEN-UC03:
+    priority: P2
+    story: Operator links related persons
+    rules:
+    - TEN-R08
+    - TEN-R09
+    acceptance:
+    - Given two persons in the same tenant, when a relationship is created, then both directional listings expose
+      it
+    - Given a person from another tenant, when linking is attempted, then it returns not found
+    - Given the same person twice, when linking is attempted, then it is invalid
+edge_cases:
+- Mixed-case tenant slug at login -> TEN-R02
+- Duplicate document across tenants -> TEN-R06
+- Cross-tenant relationship -> TEN-R08
+- Relationship lookup from either endpoint -> TEN-R09

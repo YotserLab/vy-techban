@@ -1,0 +1,19 @@
+feature: 002-gof-second-wave
+status: done
+summary: Introduce State, Chain of Responsibility, Mediator and Decorator structural seams while explicitly rejecting
+  forced use of the remaining GoF patterns.
+adds: []
+changes:
+- PAY-R03
+- PAY-R15a
+removes: []
+use_cases:
+- PAY-UC05
+- SET-UC01
+- SET-UC03
+tasks:
+- T44
+- T45
+- T46
+- T47
+- T48

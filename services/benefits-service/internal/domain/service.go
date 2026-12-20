@@ -108,8 +108,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
-// PointsBalance returns (accountID, balance), auto-provisioning the
-// account on first use (monolith rule).
+// BEN-R01: balance reads auto-provision the tenant/person points account on first use.
 func (s *Service) PointsBalance(ctx context.Context, providerID, personID string) (string, int64, error) {
 	if providerID == "" || personID == "" {
 		return "", 0, ErrInvalidInput
@@ -117,8 +116,7 @@ func (s *Service) PointsBalance(ctx context.Context, providerID, personID string
 	return s.store.PointsAccount(ctx, providerID, personID, platform.NewID(), nowRFC3339())
 }
 
-// PostPointsEntry appends an earn/redeem/expire entry. Non-earn spends
-// check the balance inside the store transaction.
+// BEN-R02: only positive earn/redeem/expire entries are valid and non-earn balance checks stay transactional.
 func (s *Service) PostPointsEntry(ctx context.Context, providerID, accountID, direction string, points int64, reason string) (*PointsEntry, error) {
 	if providerID == "" || !pointsDirections[direction] || points <= 0 {
 		return nil, ErrInvalidInput
@@ -133,6 +131,7 @@ func (s *Service) PostPointsEntry(ctx context.Context, providerID, accountID, di
 	return e, nil
 }
 
+// BEN-R03: plans require a tenant-scoped unique trimmed name and non-negative monthly amount.
 func (s *Service) CreatePlan(ctx context.Context, providerID, name, description string, monthlyCents int64) (*Plan, error) {
 	name = strings.TrimSpace(name)
 	if providerID == "" || name == "" || monthlyCents < 0 {
@@ -150,7 +149,7 @@ func (s *Service) ListPlans(ctx context.Context, providerID string) ([]Plan, err
 	return s.store.ListPlans(ctx, providerID)
 }
 
-// UpsertOffer inserts or updates by (provider, partnerName, title).
+// BEN-R04: offer upsert uses provider, partner name and title as the idempotency key.
 func (s *Service) UpsertOffer(ctx context.Context, providerID, partnerName, title, category string, pointsCost, priceCents *int64, available bool) (*Offer, error) {
 	if providerID == "" || partnerName == "" || title == "" || category == "" {
 		return nil, ErrInvalidInput
@@ -167,8 +166,7 @@ func (s *Service) ListOffers(ctx context.Context, providerID string) ([]Offer, e
 	return s.store.ListOffers(ctx, providerID)
 }
 
-// CreateConsent records an offer consent; both the offer (local) and the
-// person (person-service internal API) must exist in the tenant.
+// BEN-R05/BEN-R06: consent requires same-tenant offer/person existence and stores only traceability fields.
 func (s *Service) CreateConsent(ctx context.Context, providerID, offerID, personID, source string, granted bool) (*OfferConsent, error) {
 	if providerID == "" || offerID == "" || personID == "" || source == "" {
 		return nil, ErrInvalidInput

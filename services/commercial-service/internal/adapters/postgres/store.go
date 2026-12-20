@@ -38,6 +38,7 @@ func (s *Store) CreateRepresentative(ctx context.Context, r *domain.Representati
 		r.ID, r.ProviderID, nullIfEmpty(r.PartnerID), nullIfEmpty(r.UserID),
 		r.Name, r.Code, r.Status, r.CreatedAt); err != nil {
 		if isUniqueViolation(err) {
+			// COM-R02
 			return domain.ErrConflict
 		}
 		return err
@@ -124,7 +125,7 @@ func (s *Store) ListProposals(ctx context.Context, providerID, status string) ([
 	return out, rows.Err()
 }
 
-// DecideProposal is a single conditional UPDATE so two concurrent
+// COM-R05: DecideProposal is a single conditional UPDATE so two concurrent
 // decisions cannot both win; a follow-up read classifies the failure.
 func (s *Store) DecideProposal(ctx context.Context, providerID, id, status string, allowedFrom []string, actorID, reason, at string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -173,6 +174,7 @@ func (s *Store) CreateTariff(ctx context.Context, t *domain.Tariff) error {
 		t.ID, t.ProviderID, nullIfEmpty(t.PartnerID), t.Name, t.Level,
 		t.PercentBps, t.FixedCents, t.Version, t.Active, t.CreatedAt); err != nil {
 		if isUniqueViolation(err) {
+			// COM-R07
 			return domain.ErrConflict
 		}
 		return err

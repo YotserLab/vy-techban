@@ -48,6 +48,7 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "commercial-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// COM-R05: decision events require the provisioned commercial stream.
 				if err := platform.EnsureStream(ctx, js, "commercial"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}

@@ -1,0 +1,162 @@
+domain: settlement
+prefix: SET
+summary: Receivable scheduling, settlement saga, anticipation simulation and reconciliation between charge and wallet.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- state-machine
+- strategy
+- template-method
+- mediator
+- decorator
+entities:
+  Receivable:
+  - id
+  - provider_id
+  - account_id
+  - payment_id
+  - amount_cents
+  - due_date
+  - status
+  - created_at
+  SettlementRun:
+  - id
+  - provider_id
+  - up_to
+  - settled_count
+  - settled_cents
+  - created_by
+  - created_at
+  AnticipationRequest:
+  - id
+  - provider_id
+  - receivable_id
+  - requested_cents
+  - fee_bps
+  - net_cents
+  - status
+  - created_at
+  ReconciliationReport:
+  - id
+  - provider_id
+  - period
+  - captured_cents
+  - settled_cents
+  - divergent_count
+  - details
+  - created_by
+  - created_at
+states:
+  Receivable: scheduled -> settling -> settled
+permissions:
+  backoffice_operator:
+  - create_receivable
+  - run_settlement
+  - simulate_anticipation
+  - run_reconciliation
+  - read_settlement
+  partner_user:
+  - read_settlement
+  service_account:
+  - read_charge_projection
+  - credit_wallet
+rules:
+  SET-R01: Receivable creation requires provider_id, account_id, amount_cents > 0 and due_date; it starts scheduled.
+  SET-R02: A settlement run selects only scheduled receivables in the provider tenant whose due_date is not after
+    the run up_to instant.
+  SET-R03: Claiming a receivable atomically moves scheduled to settling; a concurrent run that loses the claim skips
+    that receivable.
+  SET-R04: 'Settlement uses a saga per receivable: claim, credit wallet, then confirm settled; a failed credit reverts
+    the receivable to scheduled.'
+  SET-R05: A crash after wallet credit and before confirmation may leave a receivable in settling for operational
+    reconciliation instead of hiding the gap.
+  SET-R06: A settlement run persists settled_count, settled_cents, up_to and actor after processing.
+  SET-R07: Anticipation requires a scheduled receivable, requested_cents > 0 and fee_bps between 0 and 10000; the
+    request always stays simulated.
+  SET-R08: Anticipation net_cents equals requested_cents minus requested_cents times fee_bps divided by 10000 using
+    integer cents.
+  SET-R09: Reconciliation compares captured payments from charge-service with settled receivables and counts captured
+    payments without a receivable as divergences.
+  SET-R10: Anticipation never executes an advance or moves money; it only persists a reproducible simulation.
+use_cases:
+  SET-UC01:
+    priority: P1
+    story: Operator settles due receivables into wallet accounts
+    rules:
+    - SET-R01
+    - SET-R02
+    - SET-R03
+    - SET-R04
+    - SET-R05
+    - SET-R06
+    acceptance:
+    - Given a due scheduled receivable, when settlement runs, then the wallet is credited and the receivable becomes
+      settled
+    - Given two concurrent settlement runs, when both see the same receivable, then only one claims and settles
+      it
+    - Given a wallet credit failure, when settlement runs, then the receivable returns to scheduled and the run
+      fails
+  SET-UC02:
+    priority: P2
+    story: Operator simulates receivable anticipation
+    rules:
+    - SET-R07
+    - SET-R08
+    - SET-R10
+    acceptance:
+    - Given a scheduled receivable and fee of 250 bps, when 10000 cents are requested, then net_cents is 9750 and
+      status is simulated
+    - Given a settled receivable, when anticipation is requested, then it is rejected as an invalid transition
+  SET-UC03:
+    priority: P1
+    story: Operator reconciles captured payments against settled receivables
+    rules:
+    - SET-R09
+    acceptance:
+    - Given one captured payment without a receivable, when reconciliation runs, then divergent_count is one and
+      the report is persisted
+edge_cases:
+- Wallet credit succeeds but process crashes before settle confirmation -> SET-R05
+- Concurrent settlement run loses the receivable claim -> SET-R03
+- Captured payment missing receivable linkage -> SET-R09
+pattern_details:
+  strategy:
+    roles:
+      context: Service
+      strategy: AnticipationFeeStrategy
+      impls:
+      - LinearAnticipationFeeStrategy
+    evidence:
+    - services/settlement-service/internal/domain/fees.go
+    note: anticipation net calculation is interchangeable without changing the simulation workflow
+  template-method:
+    roles:
+      abstract: SettlementPipeline
+      concrete:
+      - receivableSettlementSteps
+      - chargeReconciliationSteps
+    evidence:
+    - services/settlement-service/internal/domain/pipelines.go
+    note: settlement and reconciliation keep fixed pipelines with domain-owned steps
+  mediator:
+    roles:
+      mediator: SettlementMediator
+      colleagues:
+      - Store
+      - WalletCreditor
+      - ChargeReader
+    evidence:
+    - services/settlement-service/internal/domain/mediator.go
+    note: saga collaborators are coordinated through a domain mediator while pipelines keep the fixed algorithm
+      skeleton
+  decorator:
+    roles:
+      decorator: MetricsDecorator
+      wrapped: RetryDecorator
+    evidence:
+    - pkg/platform/resilient.go
+    - pkg/platform/resilient_decorators.go
+    - services/settlement-service/internal/adapters/upstream/clients.go
+    note: internal HTTP resilience is composed by decorators for retry, circuit breaking and metrics without changing
+      call behavior

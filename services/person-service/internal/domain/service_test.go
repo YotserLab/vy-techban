@@ -61,6 +61,7 @@ func (f *fakeStore) ListRelationships(_ context.Context, _, personID string) ([]
 	return out, nil
 }
 
+// TEN-R05/TEN-R10: valid directory input creates an active tenant person with only minimised fields.
 func TestCreatePerson(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -74,6 +75,7 @@ func TestCreatePerson(t *testing.T) {
 	}
 }
 
+// TEN-R05: kind, name and document are mandatory and kind is closed.
 func TestCreatePersonValidation(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -93,6 +95,7 @@ func TestCreatePersonValidation(t *testing.T) {
 	}
 }
 
+// TEN-R06/TEN-R07: document uniqueness is per provider and never crosses tenants.
 func TestCreatePersonDuplicateDocument(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -125,6 +128,7 @@ func TestAddRelationship(t *testing.T) {
 	}
 }
 
+// TEN-R08: self, empty-kind, missing-person and cross-tenant relationships are rejected.
 func TestAddRelationshipGuards(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -148,6 +152,7 @@ func TestAddRelationshipGuards(t *testing.T) {
 	}
 }
 
+// TEN-R09: one relationship is visible from both endpoint persons.
 func TestListRelationshipsBidirectional(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()

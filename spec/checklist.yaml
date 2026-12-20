@@ -1,0 +1,114 @@
+base.01: yes D05, A03
+base.02: yes PAY-R08, SET-R04, WAL-R06
+base.03: yes COM-R04, PAY-R03, PRD-R07, SET-R03
+base.04: yes COM-R06, PAY-R01, PAY-R11, WAL-R03, SET-R01
+base.05: yes NF02, SET-R04, PAY-R02, WAL-R06
+base.06: 'na: no hard-delete operation exists in the adopted core slice; lifecycle end states are cancel or revoke'
+base.07: yes PRD-R02, SET-R08, WAL-R05, PAY-R01
+base.08: 'na: empty-state rendering is a frontend concern outside this backend adoption'
+base.09: yes D01, D02, D07, D11, D14
+base.10: yes PAY-R01, PAY-R08, WAL-R06, SET-R04, SET-R09
+security.01: yes COM-R06, PAY-R01, PAY-R11, WAL-R03, SET-R01
+security.02: yes D05, NF05, WAL-R02
+security.03: yes D11, NF03
+security.04: yes D13
+security.05: yes D05
+security.06: 'na: gateway rate limiting is outside the focused service adoption and is not implemented in the adopted
+  code'
+security.07: yes NF03, PAY-R12
+security.08: yes D12
+payments.01: yes PAY-R01, A02, D06
+payments.02: yes PAY-R03, PAY-R15b
+payments.03: 'na: incoming acquirer webhooks are out of scope for the sandbox adoption'
+payments.04: yes PAY-R02, PAY-R03, PAY-R05, PAY-R07
+payments.05: yes PAY-R15a, PAY-R15b, PAY-R15c
+payments.06: 'na: no subscription lifecycle with trial, proration or delinquency exists in the adopted code'
+payments.07: yes PAY-R01, PRD-R02, SET-R08, WAL-R05
+payments.08: yes SET-R09
+payments.09: yes PAY-R12, NF03
+multi-tenant.01: yes NF05, WAL-R02, COM-R05
+multi-tenant.02: 'na: user membership in multiple tenants belongs to authn/provider services outside this adoption'
+multi-tenant.03: yes D05, A03
+multi-tenant.04: 'na: membership lifecycle belongs to authn/provider services outside this adoption'
+multi-tenant.05: 'na: per-plan tenant usage limits are not implemented in the adopted core slice'
+multi-tenant.06: yes D05, NF05
+multi-tenant.07: 'na: tenant export and deletion belong to provider/person services outside this adoption'
+multi-tenant.08: yes WAL-R02
+audit.01: yes D09, COM-R05, PAY-R01, SET-R04
+audit.02: yes D09
+audit.03: 'na: retention and export policy belongs to audit-service outside the focused adoption'
+audit.04: yes NF04, D10
+integrations.01: yes D06, PRD-R06, SET-R09
+integrations.02: yes A04, D11
+integrations.03: yes NF02, D08, PAY-R02, WAL-R06
+integrations.04: yes NF02, SET-R04
+integrations.05: 'na: incoming webhooks are outside the adopted sandbox behavior'
+integrations.06: yes D03, NF01
+integrations.07: yes D06, PAY-R01, PRD-R03
+integrations.08: yes COM-R06, D04
+operations.01: yes NF04, D10
+operations.02: yes NF04, D10, D14
+operations.03: yes D03, SET-R03, WAL-R06, PAY-R15a, PAY-R15c
+operations.04: yes D02
+operations.05: yes D06, D07, D14
+operations.06: yes NF02, D14
+operations.07: 'na: local case-study observability has no on-call notification or external error tracker'
+observability.01: yes NF04, D10
+observability.02: yes NF04, D10
+observability.03: yes NF04, D10
+observability.04: yes NF01, D03
+observability.05: yes NF03, PAY-R12
+observability.06: yes NF02, D08, D10
+observability.07: yes D09
+observability.08: yes D09
+observability.09: 'na: audit-service test coverage is outside this focused adoption; core rules cover domain behavior
+  rather than log assertions'
+observability.10: 'na: LGPD access and deletion workflows belong to person-service outside this adoption'
+data.01: yes COM-R05, SET-R03
+data.02: yes PAY-R02, PAY-R05, PAY-R15c, WAL-R06
+data.03: yes NF01, PAY-R04, SET-R04
+data.04: yes D15
+data.05: 'na: no soft-delete pattern exists in the adopted core slice; revocation and cancellation are lifecycle
+  states'
+data.06: yes D02
+data.07: 'na: backup and retention operations are outside the local case-study adoption'
+data.08: yes D16
+data.09: yes COM-R02, COM-R07, PAY-R02, WAL-R06
+auth.01: 'na: signup and authentication issuance belong to authn-service outside this focused adoption'
+auth.02: 'na: password recovery belongs to authn-service outside this focused adoption'
+auth.03: yes D05, A03
+auth.04: yes D05, NF05
+auth.05: 'na: brute-force protection belongs to authn-service outside this focused adoption'
+auth.06: 'na: email verification belongs to authn-service outside this focused adoption'
+auth.07: 'na: invites and onboarding belong to authn-service outside this focused adoption'
+auth.08: 'na: account deactivation belongs to authn-service outside this focused adoption'
+auth.09: yes D05, A03
+api.01: yes D21
+api.02: yes D22
+api.03: yes D05, IAM-R12
+api.04: 'na: standardized pagination is not implemented in the adopted backend and is explicitly out of scope'
+api.05: 'na: rate limiting is not implemented in the adopted backend and is explicitly out of scope'
+api.06: yes PAY-R15a, BEN-R04
+api.07: 'na: published OpenAPI documents are not implemented in the adopted backend and are explicitly out of scope'
+lgpd.01: yes TEN-R10
+lgpd.02: yes BEN-R05, BEN-R06
+lgpd.03: 'na: data-subject access/export workflows are not implemented in the adopted backend and are explicitly
+  out of scope'
+lgpd.04: 'na: correction, deletion and anonymization workflows are not implemented in the adopted backend and are
+  explicitly out of scope'
+lgpd.05: 'na: retention-period enforcement is not implemented in the adopted backend and is explicitly out of scope'
+lgpd.06: yes D02, TEN-R07
+lgpd.07: 'na: repository-wide log redaction for personal data is not currently enforced as an implemented control'
+lgpd.08: 'na: the adopted directory does not collect age data and the sandbox audience is business operators, not
+  minors'
+lgpd.09: 'na: data-subject contact and incident-response procedures are not implemented in the adopted backend and
+  are explicitly out of scope'
+notifications.01: yes NTF-R02
+notifications.02: 'na: user channel preferences and opt-out are not implemented; the sandbox uses direct channel
+  plus event notifications'
+notifications.03: 'na: localized templates are not implemented; notifications store subject/body supplied by the
+  caller or event payload'
+notifications.04: yes NTF-R03
+notifications.05: 'na: duplicate grouping, digest and per-user rate limits are not implemented in the sandbox notifier'
+notifications.06: 'na: recipient timezone and quiet hours are not implemented in the sandbox notifier'
+notifications.07: 'na: only transactional sandbox notifications exist; there is no marketing notification taxonomy'

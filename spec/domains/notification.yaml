@@ -1,0 +1,64 @@
+domain: notification
+prefix: NTF
+summary: Tenant-scoped outbound notifications and sandbox event-driven notification generation.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- observer
+- embedded-queue
+entities:
+  Notification:
+  - id
+  - provider_id
+  - channel
+  - recipient
+  - subject
+  - body
+  - status
+  - dispatched_at
+  - sent_at
+  - created_at
+states:
+  Notification: pending -> sent
+permissions:
+  backoffice_operator:
+  - create_notification
+  - dispatch_notifications
+  - read_notifications
+  service_account:
+  - create_event_notification
+rules:
+  NTF-R01: Notification creation requires tenant, non-empty channel, recipient and body, trims input and starts
+    pending.
+  NTF-R02: A consumed domain event creates an event-channel notification addressed to the tenant only when the payload
+    contains providerId.
+  NTF-R03: Notification consumption negatively acknowledges store failures so JetStream redelivers the event at
+    least once.
+  NTF-R04: Sandbox dispatch requires a tenant and marks every pending notification of that tenant as sent without
+    calling a real external channel.
+use_cases:
+  NTF-UC01:
+    priority: P1
+    story: Operator creates and dispatches a sandbox notification
+    rules:
+    - NTF-R01
+    - NTF-R04
+    acceptance:
+    - Given valid notification fields, when creation occurs, then the notification starts pending
+    - Given pending notifications in a tenant, when dispatch runs, then they become sent without external network
+      calls
+    - Given a missing body, when creation is attempted, then it is invalid
+  NTF-UC02:
+    priority: P2
+    story: Consumer turns domain events into notifications reliably
+    rules:
+    - NTF-R02
+    - NTF-R03
+    acceptance:
+    - Given an event with providerId, when consumed, then an event notification is created for that tenant
+    - Given a transient store failure, when consumption fails, then the message is negatively acknowledged for redelivery
+edge_cases:
+- Event payload without providerId -> NTF-R02
+- Notification store temporarily unavailable -> NTF-R03
+- Empty recipient -> NTF-R01

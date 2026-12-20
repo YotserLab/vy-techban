@@ -49,6 +49,7 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "products-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// PRD-R07: cancellation events require the provisioned products stream.
 				if err := platform.EnsureStream(ctx, js, "products"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}

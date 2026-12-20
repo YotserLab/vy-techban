@@ -1,0 +1,20 @@
+feature: 001-gof-restructure
+status: done
+summary: Introduce GoF Builder, Factory, Strategy, Command and Template Method structures while adding queued full sandbox
+  refunds.
+adds:
+- PAY-R15a
+- PAY-R15b
+- PAY-R15c
+changes:
+- PAY-R03
+- PAY-R04
+removes: []
+use_cases:
+- PAY-UC05
+tasks:
+- T17
+- T18
+- T19
+- T20
+- T21

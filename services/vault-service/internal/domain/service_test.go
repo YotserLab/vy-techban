@@ -36,6 +36,7 @@ func (f *fakeStore) RevokeToken(ctx context.Context, p, id string) error {
 	return ErrNotFound
 }
 
+// PAY-R11, PAY-R12, PAY-R14
 func TestTokenize(t *testing.T) {
 	svc := NewService(newFakeStore())
 	ctx := context.Background()
@@ -68,6 +69,7 @@ func TestTokenize(t *testing.T) {
 	}
 }
 
+// PAY-R14
 func TestBrandDetection(t *testing.T) {
 	cases := map[string]string{
 		"4111111111111111": "visa",
@@ -79,5 +81,25 @@ func TestBrandDetection(t *testing.T) {
 		if got := detectBrand(onlyDigits(pan)); got != brand {
 			t.Errorf("brand(%s) = %q, want %q", pan, got, brand)
 		}
+	}
+}
+
+// PAY-R13
+func TestResolveTokenOnlyActive(t *testing.T) {
+	store := newFakeStore()
+	svc := NewService(store)
+	ctx := context.Background()
+	tok, err := svc.Tokenize(ctx, "prov", "", "", "4111111111111111", 12, 2030)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.ResolveToken(ctx, tok.Token); err != nil || got.ID != tok.ID {
+		t.Fatalf("resolve active: %+v %v", got, err)
+	}
+	if err := svc.RevokeToken(ctx, "prov", tok.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveToken(ctx, tok.Token); !errors.Is(err, ErrNotFound) {
+		t.Errorf("resolve revoked: err = %v, want ErrNotFound", err)
 	}
 }

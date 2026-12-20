@@ -1,0 +1,266 @@
+domain: payments
+prefix: PAY
+summary: Sandbox payments and captures, public payment links, recurring debits and PCI-safe card tokenization.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- state-machine
+- value-object
+- factory
+- strategy
+- command
+- state
+- chain-of-responsibility
+entities:
+  Payment:
+  - id
+  - provider_id
+  - partner_id
+  - person_id
+  - method
+  - amount_cents
+  - currency
+  - status
+  - sandbox
+  - external_id
+  - idempotency_key
+  - created_at
+  - updated_at
+  Capture:
+  - id
+  - provider_id
+  - terminal_id
+  - payment_id
+  - channel
+  - idempotency_key
+  - created_at
+  PaymentLink:
+  - id
+  - provider_id
+  - partner_id
+  - kind
+  - amount_cents
+  - currency
+  - description
+  - token
+  - active
+  - max_uses
+  - uses
+  - expires_at
+  - created_at
+  RecurringDebit:
+  - id
+  - provider_id
+  - person_id
+  - plan_id
+  - amount_cents
+  - day_of_month
+  - status
+  - next_run
+  - created_at
+  CardToken:
+  - id
+  - provider_id
+  - partner_id
+  - person_id
+  - token
+  - brand
+  - last4
+  - exp_month
+  - exp_year
+  - status
+  - created_at
+  Refund:
+  - id
+  - provider_id
+  - payment_id
+  - amount_cents
+  - status
+  - idempotency_key
+  - created_at
+  - processed_at
+states:
+  Payment: authorized -> captured | cancelled | failed; captured -> refunded
+  PaymentLink: active -> revoked | exhausted | expired
+  CardToken: active -> revoked
+permissions:
+  backoffice_operator:
+  - create_payment
+  - capture_payment
+  - manage_links
+  - create_recurring_debit
+  - tokenize_card
+  - read_payments
+  partner_user:
+  - create_payment
+  - manage_links
+  - read_payments
+  payer:
+  - preview_link
+  - pay_by_link
+  service_account:
+  - create_payment_internal
+  - resolve_card_token
+rules:
+  PAY-R01: Payment creation accepts only card, pix or boleto, amount_cents > 0, defaults currency to BRL, starts
+    authorized and sandbox=true.
+  PAY-R02: A repeated payment idempotency key in the same provider returns the existing payment with replayed=true
+    instead of creating a duplicate.
+  PAY-R03: A manual payment status update accepts only captured, cancelled or failed and applies only authorized
+    to those targets through the payment lifecycle guard; terminal states cannot transition, and captured to refunded
+    is reserved for refund processing under PAY-R15b.
+  PAY-R04: Capture atomically creates a captured payment and its capture in one transaction; channel defaults to
+    digital and only digital or physical are accepted.
+  PAY-R05: A repeated capture idempotency key in the same provider returns the existing payment and capture with
+    replayed=true.
+  PAY-R06: Payment-link creation accepts only static or recurring, amount_cents > 0, positive max_uses when present,
+    future RFC3339 expires_at when present, and starts active with a generated token.
+  PAY-R07: Public link preview resolves unknown or expired tokens as not found and exposes only display fields,
+    never tenant internals.
+  PAY-R08: Paying a link resolves token guards, creates the payment through charge-service, atomically consumes
+    one use and binds link to payment.
+  PAY-R09: A replayed idempotent link payment already bound to the link does not consume another use.
+  PAY-R10: Recurring debit creation requires provider_id, person_id, amount_cents > 0 and day_of_month between 1
+    and 28; it starts active.
+  PAY-R11: Card tokenization accepts only a 13-to-19-digit PAN passing Luhn and expiration metadata within valid
+    numeric ranges.
+  PAY-R12: Tokenization discards the PAN and persists only token, brand, last4, expiration metadata, tenant ownership
+    and status.
+  PAY-R13: Resolving a card token returns it only while active; revoked or unknown tokens resolve as not found.
+  PAY-R14: Card brand is derived deterministically as visa, amex, mastercard, discover or other from PAN prefix
+    rules before the PAN is discarded.
+  PAY-R15:
+    summary: Queued transaction and refund commands are durable, validated and idempotent.
+    parts:
+      PAY-R15a: A queued transaction or refund command requires a non-empty command id and operation idempotency
+        key, is validated before enqueueing and again before dispatch, and is published to the charge JetStream
+        stream before the API returns queued.
+      PAY-R15b: A sandbox refund is full-payment only, requires a captured payment in the same tenant, and atomically
+        persists the refund plus the payment transition to refunded.
+      PAY-R15c: A repeated refund command or idempotency key returns the existing refund without changing the payment
+        or creating a duplicate.
+use_cases:
+  PAY-UC01:
+    priority: P1
+    story: Operator authorizes and captures a sandbox payment idempotently
+    rules:
+    - PAY-R01
+    - PAY-R02
+    - PAY-R03
+    - PAY-R04
+    - PAY-R05
+    acceptance:
+    - Given a pix payment of 1000 cents, when it is created, then it starts authorized in BRL and sandbox=true
+    - Given the same idempotency key twice, when payment creation is retried, then the second response replays the
+      first payment
+    - Given a capture request without channel, when it is submitted, then a digital capture and captured payment
+      are created
+  PAY-UC02:
+    priority: P1
+    story: Payer uses a public payment link
+    rules:
+    - PAY-R06
+    - PAY-R07
+    - PAY-R08
+    - PAY-R09
+    acceptance:
+    - Given an active static link, when the payer pays it, then a payment is created and the link uses increase
+      by one
+    - Given the same payment idempotency key already bound to the link, when the payer retries, then no extra use
+      is consumed
+    - Given an expired link token, when the payer previews it, then the result is not found
+  PAY-UC03:
+    priority: P2
+    story: Operator schedules a recurring debit
+    rules:
+    - PAY-R10
+    acceptance:
+    - Given day_of_month 31, when the debit is created, then it is rejected
+    - Given day_of_month 28 and a positive amount, when the debit is created, then it starts active
+  PAY-UC04:
+    priority: P1
+    story: Operator tokenizes card data without storing the PAN
+    rules:
+    - PAY-R11
+    - PAY-R12
+    - PAY-R13
+    - PAY-R14
+    acceptance:
+    - Given a Luhn-valid visa PAN, when it is tokenized, then only brand visa and last4 are stored
+    - Given a PAN failing Luhn, when tokenization is attempted, then it is rejected
+    - Given a revoked token, when it is resolved, then the result is not found
+  PAY-UC05:
+    priority: P2
+    story: Operator queues a sandbox transaction or full refund for asynchronous processing
+    rules:
+    - PAY-R03
+    - PAY-R15a
+    - PAY-R15b
+    - PAY-R15c
+    acceptance:
+    - Given a valid payment command, when it is queued, then the API returns queued and the durable consumer creates
+      the payment idempotently
+    - Given a captured payment, when a full refund command is processed, then the payment becomes refunded and a
+      refund record is persisted
+    - Given the same refund idempotency key redelivered, when the command is processed again, then no duplicate
+      refund is created
+edge_cases:
+- Double-clicked payment creation with same idempotency key -> PAY-R02
+- Concurrent payment-link uses reaching max_uses -> PAY-R08
+- Capture channel outside digital or physical -> PAY-R04
+- Card number with spaces is normalized before Luhn validation -> PAY-R11
+- JetStream redelivers a refund command after successful execution -> PAY-R15c
+- Refund requested for an authorized but uncaptured payment -> PAY-R15b
+- Manual status transition attempts to mutate a terminal payment -> PAY-R03
+pattern_details:
+  factory:
+    roles:
+      factory: SandboxAcquirerFactory
+      products:
+      - CardMethodHandler
+      - PixMethodHandler
+      - BoletoMethodHandler
+    evidence:
+    - services/charge-service/internal/domain/acquirer.go
+    note: sandbox acquirer family selected by payment method
+  strategy:
+    roles:
+      context: PaymentMethodHandler
+      strategy: MDRStrategy
+      impls:
+      - ZeroSandboxMDRStrategy
+    evidence:
+    - services/charge-service/internal/domain/fees.go
+    note: provider-specific MDR algorithms are swappable without changing payment orchestration
+  command:
+    roles:
+      invoker: CommandBus
+      command: CommandEnvelope
+      receiver: CommandDispatcher
+    evidence:
+    - services/charge-service/internal/domain/commands.go
+    - services/charge-service/internal/adapters/natsadapter/commands.go
+    note: transaction and refund requests are queued as durable JetStream commands
+  state:
+    roles:
+      context: Payment
+      states:
+      - AuthorizedPaymentState
+      - CapturedPaymentState
+      - CancelledPaymentState
+      - FailedPaymentState
+      - RefundedPaymentState
+    evidence:
+    - services/charge-service/internal/domain/payment_state.go
+    note: payment transition guards are explicit state objects shared by manual and refund-driven transitions
+  chain-of-responsibility:
+    roles:
+      handler: CommandValidator
+      chain:
+      - RequiredCommandFieldsValidator
+      - TransactionCommandValidator
+      - RefundCommandValidator
+    evidence:
+    - services/charge-service/internal/domain/command_validation.go
+    note: command validation is ordered and composable while keeping the same rejection behavior

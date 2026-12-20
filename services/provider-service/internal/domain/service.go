@@ -70,6 +70,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
+// TEN-R01: provider creation normalizes slug, requires name and starts active with global uniqueness.
 func (s *Service) CreateProvider(ctx context.Context, slug, name string) (*Provider, error) {
 	slug = strings.ToLower(strings.TrimSpace(slug))
 	if slug == "" || name == "" {
@@ -83,6 +84,7 @@ func (s *Service) CreateProvider(ctx context.Context, slug, name string) (*Provi
 	return p, nil
 }
 
+// TEN-R02: slug resolution uses the same normalized canonical tenant key.
 func (s *Service) ProviderBySlug(ctx context.Context, slug string) (*Provider, error) {
 	return s.store.GetProviderBySlug(ctx, strings.ToLower(slug))
 }
@@ -91,6 +93,7 @@ func (s *Service) ListProviders(ctx context.Context) ([]Provider, error) {
 	return s.store.ListProviders(ctx)
 }
 
+// TEN-R03: partner creation normalizes slug, starts active and enforces per-provider uniqueness.
 func (s *Service) CreatePartner(ctx context.Context, providerID, slug, name string) (*Partner, error) {
 	slug = strings.ToLower(strings.TrimSpace(slug))
 	if providerID == "" || slug == "" || name == "" {
@@ -112,6 +115,7 @@ var partnerStatuses = map[string]bool{
 	"active": true, "suspended": true, "offboarded": true,
 }
 
+// TEN-R04: partner status accepts only active, suspended or offboarded within the tenant.
 func (s *Service) SetPartnerStatus(ctx context.Context, providerID, id, status string) error {
 	if !partnerStatuses[status] {
 		return ErrInvalidTransition

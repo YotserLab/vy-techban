@@ -2,6 +2,7 @@ package domain
 
 import "testing"
 
+// EDG-R01: longest-prefix routing sends each API family to its owning upstream.
 func TestRouteForLongestPrefix(t *testing.T) {
 	cases := []struct {
 		path     string
@@ -32,6 +33,7 @@ func TestRouteForUnknownPath(t *testing.T) {
 	}
 }
 
+// EDG-R03: only the explicit public credential endpoints bypass JWT authentication.
 func TestPublicAllowed(t *testing.T) {
 	ok := []struct{ method, path string }{
 		{"POST", "/api/v1/auth/login"},

@@ -108,8 +108,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
-// UpsertSetting validates the key against the closed catalog and writes
-// the versioned change; the adapter also appends the history row.
+// WHL-R01/WHL-R02: settings use a closed key catalog, bounded values and monotonically versioned history.
 func (s *Service) UpsertSetting(ctx context.Context, ownerKind, ownerID, key, value, actorID string) (*Setting, error) {
 	if ownerKind != "provider" && ownerKind != "partner" {
 		return nil, ErrInvalidInput
@@ -148,6 +147,7 @@ func (s *Service) SettingHistory(ctx context.Context, ownerKind, ownerID, key st
 	return s.store.SettingHistory(ctx, ownerKind, ownerID, key)
 }
 
+// WHL-R03: reference creation validates supported kind and enforces tenant/kind/code uniqueness.
 func (s *Service) CreateRef(ctx context.Context, providerID, kind, code, name, meta string) (*Ref, error) {
 	code, name = strings.TrimSpace(code), strings.TrimSpace(name)
 	if providerID == "" || !refKinds[kind] || code == "" || name == "" {
@@ -161,6 +161,7 @@ func (s *Service) CreateRef(ctx context.Context, providerID, kind, code, name, m
 	return r, nil
 }
 
+// WHL-R04: reference kinds are limited to the closed catalog.
 func (s *Service) ListRefs(ctx context.Context, providerID, kind string) ([]Ref, error) {
 	if kind != "" && !refKinds[kind] {
 		return nil, ErrInvalidInput
@@ -168,10 +169,12 @@ func (s *Service) ListRefs(ctx context.Context, providerID, kind string) ([]Ref,
 	return s.store.ListRefs(ctx, providerID, kind)
 }
 
+// WHL-R05: reference updates are tenant scoped and limited to name/active.
 func (s *Service) UpdateRef(ctx context.Context, providerID, id string, name *string, active *bool) (*Ref, error) {
 	return s.store.UpdateRef(ctx, providerID, id, name, active)
 }
 
+// WHL-R06: maintenance windows require RFC3339 start before end and start scheduled.
 func (s *Service) CreateWindow(ctx context.Context, providerID, title, startsAt, endsAt string) (*MaintenanceWindow, error) {
 	title = strings.TrimSpace(title)
 	start, err1 := time.Parse(time.RFC3339, startsAt)
@@ -194,6 +197,7 @@ func (s *Service) ListWindows(ctx context.Context, providerID string) ([]Mainten
 	return s.store.ListWindows(ctx, providerID)
 }
 
+// WHL-R07: closing a window is tenant scoped and preserves history.
 func (s *Service) CloseWindow(ctx context.Context, providerID, id string) error {
 	return s.store.CloseWindow(ctx, providerID, id)
 }

@@ -1,0 +1,88 @@
+spec_version: 3
+size: L
+vision: Sandbox white-label payment platform spanning authenticated edge, tenancy, commercial, payments, wallets,
+  settlement, benefits, notifications, audit and operations.
+users:
+  backoffice_operator: PSP staff member using backoffice scopes across commercial, catalog, payments and wallet
+    APIs
+  partner_user: white-label partner operator acting inside one provider tenant
+  payer: unauthenticated checkout payer who uses a payment-link token as the credential
+  service_account: internal service-to-service caller inside the cluster
+  system_admin: cross-tenant technical administrator allowed to provision tenants and system administrators
+  viewer: read-only tenant user with directory visibility
+scope:
+- authenticated edge routing, public checkout, realtime fan-out and platform health
+- identity, sessions, MFA, invites, roles, scopes and account grants
+- provider tenants, partners, customer directory and relationships
+- commercial network, proposals, tariffs, CRM, equipment and terminals
+- sandbox products, payments, links, recurring debits, tokenization and refunds
+- wallet accounts, immutable ledger entries and scheduled payments
+- receivables, settlement runs, anticipation simulations and reconciliation
+- benefits points, plans, marketplace offers and LGPD consents
+- event-driven sandbox notifications
+- immutable audit trail of domain events
+- white-label settings, reference catalogs and maintenance windows
+out_of_scope:
+- real acquirer, banking, card-network or Pix network calls
+- PCI certification or persistent PAN storage
+- incoming provider webhooks, partial refunds and real chargeback execution
+- frontend rendering details and visual behavior
+- real email, SMS, push or webhook notification delivery
+- backup, retention and tenant deletion operations not implemented in the code
+- data-subject access, export, correction, deletion, retention and incident-response workflows not implemented in
+  the adopted backend
+- API rate limiting, standardized pagination and published OpenAPI documents not implemented in the adopted backend
+- domain-event publication for authn/authz security control-plane records and audit-service self-records
+domains:
+- edge
+- identity
+- tenancy
+- commercial
+- equipment
+- products
+- payments
+- wallet
+- settlement
+- benefits
+- notification
+- audit
+- whitelabel
+non_functional:
+  NF01: Every state-changing mutation in an event-producing bounded context is committed with its outbox record
+    in one transaction and published asynchronously to JetStream.
+  NF02: Every internal service-to-service HTTP call uses explicit timeout, bounded retry for idempotent or safe
+    calls, and a circuit breaker.
+  NF03: Card PANs are validated in memory and never persisted, logged or emitted in events.
+  NF04: Every service exposes health, readiness, metrics and distributed traces with tenant-scoped structured logs.
+  NF05: Every domain table and domain event carries provider_id for tenant isolation.
+constraints:
+  team: case study maintained by a small team without dedicated operations
+  deadline: no fixed external deadline; architecture quality is the goal
+  budget_monthly: local development budget only
+  infra_allowed:
+  - podman-compose
+  - kind-or-k3s
+  - postgresql
+  - nats-jetstream
+  - prometheus
+  - grafana
+  - jaeger
+  infra_forbidden:
+  - real-acquirer-network
+  - pan-storage
+assumptions:
+  A02: The sandbox acquirer is the only acquirer family currently implemented.
+  A03: Short-lived signed JWTs are accepted as sufficient authorization proof inside the trusted cluster; immediate
+    token revocation is not implemented.
+  A04: Internal service-to-service HTTP endpoints are assumed to be reachable only inside the trusted cluster network
+    boundary.
+  A05: Sandbox refunds are full-payment refunds only; partial refund accounting is a future business decision.
+  A06: Frontend channel behavior is represented only at the gateway boundary; detailed React rendering remains outside
+    this backend adoption.
+  A07: authn/authz security control-plane records are assumed exempt from domain-event publication until a privacy-safe
+    audit contract is approved; audit never emits events about its own rows.
+open_questions: []
+discarded_packs:
+  files: no file upload or document storage exists in the adopted backend
+  listings: listing behavior is simple filtering and not a product differentiator here
+  ui: frontend rendering details are outside this backend adoption

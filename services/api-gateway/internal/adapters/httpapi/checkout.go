@@ -95,9 +95,7 @@ $('payform').addEventListener('submit', async ev => {
 </body>
 </html>`
 
-// Checkout serves the public payment-link page at /pay/{token}. Public
-// by design — the link token is the credential (same trust model as
-// the POST it performs).
+// EDG-R08: checkout is no-store, uses the payment-link token as its only credential and never collects PAN fields.
 func Checkout(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

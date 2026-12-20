@@ -1,0 +1,148 @@
+domain: identity
+prefix: IAM
+summary: Credential authentication, sessions, MFA, invites, signed authorization tokens and wallet account grants.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- state-machine
+- value-object
+entities:
+  User:
+  - id
+  - provider_id
+  - partner_id
+  - email
+  - name
+  - password_hash
+  - role
+  - status
+  - created_at
+  Session:
+  - token
+  - user_id
+  - expires_at
+  - created_at
+  Invite:
+  - id
+  - provider_id
+  - email
+  - role
+  - token
+  - status
+  - expires_at
+  - accepted_at
+  - created_by
+  - created_at
+  Grant:
+  - id
+  - provider_id
+  - user_id
+  - account_id
+  - created_at
+  MFAEnrollment:
+  - user_id
+  - secret
+  - enabled
+  - created_at
+states:
+  User: active <-> blocked
+  Session: active -> revoked | expired
+  Invite: pending -> accepted | revoked | expired
+permissions:
+  system_admin:
+  - create_system_admin
+  - bootstrap_users
+  - manage_users
+  backoffice_operator:
+  - login
+  - manage_users
+  - manage_invites
+  - manage_mfa
+  - manage_grants
+  partner_user:
+  - login
+  - manage_own_mfa
+  service_account:
+  - mint_tokens
+  - introspect_sessions
+  - check_grants
+rules:
+  IAM-R01: Login requires provider slug, email and password, resolves the slug, and fails closed as unauthorized
+    unless the tenant user is active and the bcrypt password matches.
+  IAM-R02: A successful login creates a server-side session valid for 12 hours and asks authz-service to mint a
+    token carrying user, tenant, partner, role and session identity.
+  IAM-R03: When MFA is enabled, login without a code returns an MFA challenge and a wrong TOTP code is rejected
+    before session creation.
+  IAM-R04: Passwords are stored only as bcrypt hashes, and TOTP uses RFC 6238 SHA-1 six-digit codes in 30-second
+    windows with ±1 step tolerance.
+  IAM-R05: Logout deletes only the presented session, user revocation deletes all sessions of that user in the tenant,
+    and introspection fails for deleted or expired sessions.
+  IAM-R06: User creation requires tenant, email, name and password; only a system_admin actor may create another
+    system_admin, and email is unique per provider.
+  IAM-R07: User status may be set only to active or blocked, and blocked users cannot login.
+  IAM-R08: Invite creation rejects an email that is already a user or has a pending invite, generates a random single-use
+    token and expires after 7 days.
+  IAM-R09: Invite preview or acceptance is valid only while pending and unexpired; expired pending invites are lazily
+    marked expired.
+  IAM-R10: Invite acceptance requires non-empty name and password, stores only a bcrypt hash, and atomically marks
+    the invite accepted while creating the active user.
+  IAM-R11: authz mints tokens only for known roles and non-empty user, tenant and session identity, embedding the
+    scopes resolved from the role.
+  IAM-R12: The role catalog grants system_admin wildcard, provider/operator operational scopes, partner_user only
+    portal read, viewer only directory read, and unknown roles are not mintable.
+  IAM-R13: Account grants require tenant, user and account IDs, are unique by that tuple, and grant checks are always
+    scoped to the same tenant.
+use_cases:
+  IAM-UC01:
+    priority: P1
+    story: User logs in with password and optional MFA
+    rules:
+    - IAM-R01
+    - IAM-R02
+    - IAM-R03
+    - IAM-R04
+    acceptance:
+    - Given an active user with a valid bcrypt password, when login succeeds, then a 12-hour session is created
+      and a signed token is minted
+    - Given MFA enabled and no code, when login is attempted, then only an MFA challenge is returned
+    - Given an unknown tenant slug or wrong password, when login is attempted, then the result is unauthorized
+  IAM-UC02:
+    priority: P1
+    story: Administrator provisions users and controls sessions
+    rules:
+    - IAM-R05
+    - IAM-R06
+    - IAM-R07
+    acceptance:
+    - Given a provider_admin actor, when creating a system_admin is attempted, then it is forbidden
+    - Given a blocked user, when login is attempted, then it is unauthorized
+    - Given revoked sessions, when introspection is attempted, then the session is not valid
+  IAM-UC03:
+    priority: P1
+    story: Operator invites and onboards a user
+    rules:
+    - IAM-R08
+    - IAM-R09
+    - IAM-R10
+    acceptance:
+    - Given an unused email, when an invite is created, then it starts pending with a random token and 7-day expiration
+    - Given an expired invite, when it is resolved, then it becomes expired and cannot be accepted
+    - Given a valid invite and password, when accepted, then user creation and invite consumption happen atomically
+  IAM-UC04:
+    priority: P1
+    story: authz issues least-privilege tokens and checks account grants
+    rules:
+    - IAM-R11
+    - IAM-R12
+    - IAM-R13
+    acceptance:
+    - Given a provider_admin identity, when a token is minted, then operational scopes are embedded without wildcard
+    - Given an unknown role, when minting is attempted, then it is rejected
+    - Given a grant tuple, when checked in the same tenant, then the answer is tenant scoped
+edge_cases:
+- Provider slug resolution failure during login -> IAM-R01
+- MFA code near a time-window boundary -> IAM-R04
+- Duplicate invite for same email -> IAM-R08
+- Expired invite accepted after expiration -> IAM-R09
+- Redundant account grant creation -> IAM-R13

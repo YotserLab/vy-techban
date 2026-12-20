@@ -48,6 +48,7 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "wallet-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// WAL-R06: ledger posting events require the provisioned wallet stream.
 				if err := platform.EnsureStream(ctx, js, "wallet"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}

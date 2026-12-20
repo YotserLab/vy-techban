@@ -67,12 +67,14 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 // repeated card returns the existing token via the unique token key.
 func (s *Service) Tokenize(ctx context.Context, providerID, partnerID, personID, pan string, expMonth, expYear int) (*CardToken, error) {
 	digits := onlyDigits(pan)
+	// PAY-R11
 	if providerID == "" || len(digits) < 13 || len(digits) > 19 || !luhnValid(digits) {
 		return nil, ErrInvalidInput
 	}
 	if expMonth < 0 || expMonth > 12 || expYear < 0 {
 		return nil, ErrInvalidInput
 	}
+	// PAY-R12
 	t := &CardToken{
 		ID: platform.NewID(), ProviderID: providerID, PartnerID: partnerID,
 		PersonID: personID, Token: "tok_" + platform.NewID(),
@@ -96,6 +98,7 @@ func (s *Service) ResolveToken(ctx context.Context, token string) (*CardToken, e
 	if err != nil {
 		return nil, err
 	}
+	// PAY-R13
 	if t.Status != "active" {
 		return nil, ErrNotFound
 	}
@@ -131,6 +134,7 @@ func luhnValid(digits string) bool {
 	return sum%10 == 0
 }
 
+// PAY-R14
 func detectBrand(digits string) string {
 	switch {
 	case strings.HasPrefix(digits, "4"):

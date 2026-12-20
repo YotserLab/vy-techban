@@ -1,0 +1,827 @@
+# Spec (generated; do not edit)
+
+**Sandbox white-label payment platform spanning authenticated edge, tenancy, commercial, payments, wallets, settlement, benefits, notifications, audit and operations.**  (size L)
+
+**Users:** backoffice_operator: PSP staff member using backoffice scopes across commercial, catalog, payments and wallet APIs; partner_user: white-label partner operator acting inside one provider tenant; payer: unauthenticated checkout payer who uses a payment-link token as the credential; service_account: internal service-to-service caller inside the cluster; system_admin: cross-tenant technical administrator allowed to provision tenants and system administrators; viewer: read-only tenant user with directory visibility
+
+**Scope:** authenticated edge routing, public checkout, realtime fan-out and platform health; identity, sessions, MFA, invites, roles, scopes and account grants; provider tenants, partners, customer directory and relationships; commercial network, proposals, tariffs, CRM, equipment and terminals; sandbox products, payments, links, recurring debits, tokenization and refunds; wallet accounts, immutable ledger entries and scheduled payments; receivables, settlement runs, anticipation simulations and reconciliation; benefits points, plans, marketplace offers and LGPD consents; event-driven sandbox notifications; immutable audit trail of domain events; white-label settings, reference catalogs and maintenance windows
+
+**Out of scope:** real acquirer, banking, card-network or Pix network calls; PCI certification or persistent PAN storage; incoming provider webhooks, partial refunds and real chargeback execution; frontend rendering details and visual behavior; real email, SMS, push or webhook notification delivery; backup, retention and tenant deletion operations not implemented in the code; data-subject access, export, correction, deletion, retention and incident-response workflows not implemented in the adopted backend; API rate limiting, standardized pagination and published OpenAPI documents not implemented in the adopted backend; domain-event publication for authn/authz security control-plane records and audit-service self-records
+
+## edge (EDG) - API gateway routing, edge authentication, public checkout, realtime tenant-scoped fan-out and platform health aggregation.
+- **Route**: prefix, upstream
+- **PlatformStatus**: overall, services, health, time
+- **RealtimeEnvelope**: subject, event, time
+- **CheckoutPage**: token, method, amount_cents, description
+- `EDG-R01` Gateway route resolution uses the longest configured API prefix and sends the request only to the mapped upstream service.
+- `EDG-R02` Paths under /internal/ are never reachable through the gateway, even when an upstream implements them.
+- `EDG-R03` Only login, invite resolve/accept, public payment-link APIs and aggregate platform status are public; every other routed API requires a valid JWT.
+- `EDG-R04` An unrouted path returns 404, an unavailable upstream returns 502, and every proxied request carries the incoming or a generated X-Request-Id.
+- `EDG-R05` Aggregate platform status probes every upstream readiness endpoint with bounded timeout and reports degraded when any service is not ready.
+- `EDG-R06` Per-service platform status requires a valid JWT and returns upstream liveness/readiness bodies, HTTP status and probe latency.
+- `EDG-R07` Realtime WebSocket connections require a valid token and forward only events whose payload providerId matches the connection tenant; slow clients drop messages instead of blocking fan-out.
+- `EDG-R08` The public checkout page is served with no-store caching, uses the payment-link token as its only credential and offers only sandbox payment methods without collecting PAN data.
+- `EDG-R09` Load and chaos test traffic enters exclusively through the gateway public API with a unique idempotency key per mutation; direct database writes are not a valid chaos input because they bypass the transactional outbox.
+
+**Stories:**
+- `EDG-UC01` [P1] Client reaches domain services through one authenticated edge (EDG-R01, EDG-R02, EDG-R03, EDG-R04)
+  - Given a users API path, when it enters the gateway, then the longest prefix selects authn
+  - Given an internal path, when it enters the gateway, then it returns not found
+  - Given a protected API without a valid JWT, when it enters the gateway, then it is unauthorized
+- `EDG-UC02` [P2] Operator observes platform health through the gateway (EDG-R05, EDG-R06)
+  - Given one unavailable upstream, when aggregate status is requested, then overall status is degraded
+  - Given a valid token, when one service status is requested, then liveness and readiness details include latency
+- `EDG-UC03` [P2] Tenant user receives only realtime events of the same tenant (EDG-R07)
+  - Given connections for two tenants, when an event for tenant A is broadcast, then only the tenant A connection receives it
+  - Given a slow full client channel, when an event is broadcast, then the fan-out is not blocked
+- `EDG-UC04` [P3] Operator generates scalable chaos load through the public API (EDG-R09)
+  - Given the load generator runs against the stack, when it creates mutations, then every mutation is a gateway API call with a unique idempotency key
+  - Given a chaos input proposal, when it writes directly to a service database, then it is rejected as invalid
+
+## identity (IAM) - Credential authentication, sessions, MFA, invites, signed authorization tokens and wallet account grants.
+- **User**: id, provider_id, partner_id, email, name, password_hash, role, status, created_at
+- **Session**: token, user_id, expires_at, created_at
+- **Invite**: id, provider_id, email, role, token, status, expires_at, accepted_at, created_by, created_at
+- **Grant**: id, provider_id, user_id, account_id, created_at
+- **MFAEnrollment**: user_id, secret, enabled, created_at
+- States User: active <-> blocked
+- States Session: active -> revoked | expired
+- States Invite: pending -> accepted | revoked | expired
+- `IAM-R01` Login requires provider slug, email and password, resolves the slug, and fails closed as unauthorized unless the tenant user is active and the bcrypt password matches.
+- `IAM-R02` A successful login creates a server-side session valid for 12 hours and asks authz-service to mint a token carrying user, tenant, partner, role and session identity.
+- `IAM-R03` When MFA is enabled, login without a code returns an MFA challenge and a wrong TOTP code is rejected before session creation.
+- `IAM-R04` Passwords are stored only as bcrypt hashes, and TOTP uses RFC 6238 SHA-1 six-digit codes in 30-second windows with ±1 step tolerance.
+- `IAM-R05` Logout deletes only the presented session, user revocation deletes all sessions of that user in the tenant, and introspection fails for deleted or expired sessions.
+- `IAM-R06` User creation requires tenant, email, name and password; only a system_admin actor may create another system_admin, and email is unique per provider.
+- `IAM-R07` User status may be set only to active or blocked, and blocked users cannot login.
+- `IAM-R08` Invite creation rejects an email that is already a user or has a pending invite, generates a random single-use token and expires after 7 days.
+- `IAM-R09` Invite preview or acceptance is valid only while pending and unexpired; expired pending invites are lazily marked expired.
+- `IAM-R10` Invite acceptance requires non-empty name and password, stores only a bcrypt hash, and atomically marks the invite accepted while creating the active user.
+- `IAM-R11` authz mints tokens only for known roles and non-empty user, tenant and session identity, embedding the scopes resolved from the role.
+- `IAM-R12` The role catalog grants system_admin wildcard, provider/operator operational scopes, partner_user only portal read, viewer only directory read, and unknown roles are not mintable.
+- `IAM-R13` Account grants require tenant, user and account IDs, are unique by that tuple, and grant checks are always scoped to the same tenant.
+
+**Stories:**
+- `IAM-UC01` [P1] User logs in with password and optional MFA (IAM-R01, IAM-R02, IAM-R03, IAM-R04)
+  - Given an active user with a valid bcrypt password, when login succeeds, then a 12-hour session is created and a signed token is minted
+  - Given MFA enabled and no code, when login is attempted, then only an MFA challenge is returned
+  - Given an unknown tenant slug or wrong password, when login is attempted, then the result is unauthorized
+- `IAM-UC02` [P1] Administrator provisions users and controls sessions (IAM-R05, IAM-R06, IAM-R07)
+  - Given a provider_admin actor, when creating a system_admin is attempted, then it is forbidden
+  - Given a blocked user, when login is attempted, then it is unauthorized
+  - Given revoked sessions, when introspection is attempted, then the session is not valid
+- `IAM-UC03` [P1] Operator invites and onboards a user (IAM-R08, IAM-R09, IAM-R10)
+  - Given an unused email, when an invite is created, then it starts pending with a random token and 7-day expiration
+  - Given an expired invite, when it is resolved, then it becomes expired and cannot be accepted
+  - Given a valid invite and password, when accepted, then user creation and invite consumption happen atomically
+- `IAM-UC04` [P1] authz issues least-privilege tokens and checks account grants (IAM-R11, IAM-R12, IAM-R13)
+  - Given a provider_admin identity, when a token is minted, then operational scopes are embedded without wildcard
+  - Given an unknown role, when minting is attempted, then it is rejected
+  - Given a grant tuple, when checked in the same tenant, then the answer is tenant scoped
+
+## tenancy (TEN) - Provider tenants, white-label partners, customer directory entries and same-tenant person relationships.
+- **Provider**: id, slug, name, status, created_at
+- **Partner**: id, provider_id, slug, name, status, created_at
+- **Person**: id, provider_id, partner_id, kind, name, document, email, status, created_at
+- **Relationship**: id, provider_id, person_id, related_id, kind, created_at
+- `TEN-R01` Provider creation requires non-empty name and slug, normalizes slug to lowercase trimmed form, starts active and enforces globally unique slug.
+- `TEN-R02` Provider slug resolution normalizes the requested slug before lookup so authentication uses one canonical tenant key.
+- `TEN-R03` Partner creation requires provider, non-empty name and lowercase trimmed slug, starts active and enforces slug uniqueness inside the provider.
+- `TEN-R04` Partner status accepts only active, suspended or offboarded and remains scoped to the caller tenant.
+- `TEN-R05` Person creation requires tenant, non-empty name and document, accepts only kind pf or pj, trims input and starts active.
+- `TEN-R06` Person document is unique per provider while the same document may exist in different providers.
+- `TEN-R07` Person reads, searches and relationship reads are filtered by provider tenant.
+- `TEN-R08` A relationship requires a non-empty kind, two distinct persons and both persons existing in the same provider tenant.
+- `TEN-R09` Listing relationships for a person returns links in both directions of the same tenant.
+- `TEN-R10` The person directory stores only kind, name, document, email and tenant/partner references needed for commercial and payment operations; it does not collect sensitive-category data or age data.
+
+**Stories:**
+- `TEN-UC01` [P1] System administrator creates a provider tenant and white-label partner (TEN-R01, TEN-R02, TEN-R03, TEN-R04)
+  - Given mixed-case slug input, when a provider is created, then the stored slug is lowercase and active
+  - Given a duplicate partner slug in the tenant, when creation is attempted, then it conflicts
+  - Given an unsupported partner status, when status update is attempted, then it is rejected
+- `TEN-UC02` [P1] Operator registers customers in the tenant directory (TEN-R05, TEN-R06, TEN-R07, TEN-R10)
+  - Given kind pf and required fields, when a person is created, then it starts active in the tenant
+  - Given the same document in the same provider, when creation is retried, then it conflicts
+  - Given the same document in another provider, when creation occurs, then tenant isolation allows it
+- `TEN-UC03` [P2] Operator links related persons (TEN-R08, TEN-R09)
+  - Given two persons in the same tenant, when a relationship is created, then both directional listings expose it
+  - Given a person from another tenant, when linking is attempted, then it returns not found
+  - Given the same person twice, when linking is attempted, then it is invalid
+
+## commercial (COM) - Commercial network, proposal workflow, versioned tariffs and CRM funnel for a provider tenant.
+- **Representative**: id, provider_id, partner_id, user_id, name, code, status, created_at
+- **Proposal**: id, provider_id, partner_id, person_id, title, amount_cents, status, reason, created_by, decided_by, decided_at, created_at, updated_at
+- **Tariff**: id, provider_id, partner_id, name, level, percent_bps, fixed_cents, version, active, created_at
+- **Lead**: id, provider_id, partner_id, name, region, stage, owner_id, notes, created_at, updated_at
+- States Proposal: draft -> submitted -> approved | rejected | cancelled
+- States Lead: prospect -> contacted -> proposal -> negotiation -> won | lost
+- `COM-R01` Representative creation requires provider_id plus non-empty trimmed name and code; the representative starts active.
+- `COM-R02` Representative code is unique per provider; a duplicate is rejected as a conflict.
+- `COM-R03` Proposal creation requires provider_id and a non-empty trimmed title; the proposal starts submitted.
+- `COM-R04` A proposal decision may move submitted to approved, rejected or cancelled, and draft only to cancelled; every other transition is invalid.
+- `COM-R05` A proposal decision is applied by one tenant-scoped conditional update, so a repeated or concurrent losing decision cannot overwrite the first decision.
+- `COM-R06` Tariff creation requires provider_id, non-empty name, level >= 0, percent_bps between 0 and 10000, fixed_cents >= 0; version defaults to 1 and active starts true.
+- `COM-R07` The tuple provider_id, tariff name, level and version is unique; a duplicate is rejected as a conflict.
+- `COM-R08` Lead creation requires provider_id and non-empty trimmed name; the lead starts in prospect.
+- `COM-R09` A lead stage change accepts only prospect, contacted, proposal, negotiation, won or lost.
+
+**Stories:**
+- `COM-UC01` [P1] Backoffice operator creates a commercial proposal and decides it (COM-R03, COM-R04, COM-R05)
+  - Given a provider tenant, when the operator creates a proposal with a title, then it is stored as submitted
+  - Given a submitted proposal, when an approver approves it, then its status becomes approved with actor and timestamp
+  - Given an approved proposal, when another decision is attempted, then it is rejected as an invalid transition
+- `COM-UC02` [P2] Backoffice operator configures versioned multilevel tariffs (COM-R06, COM-R07)
+  - Given valid tariff fields, when the operator saves the tariff, then it becomes active at version 1 by default
+  - Given an existing tariff name level and version, when the same tuple is saved again, then a conflict is returned
+- `COM-UC03` [P2] Operator tracks a lead through the CRM funnel (COM-R08, COM-R09)
+  - Given a lead name, when the operator creates the lead, then it starts in prospect
+  - Given a lead, when the operator sets an unknown stage, then the change is rejected
+- `COM-UC04` [P3] Operator registers a sales representative (COM-R01, COM-R02)
+  - Given a unique code in the tenant, when the operator creates the representative, then it starts active
+  - Given a duplicated code in the same tenant, when creation is retried, then a conflict is returned
+
+## equipment (EQP) - Tenant-scoped physical assets and payment terminal registration.
+- **Asset**: id, provider_id, partner_id, kind, serial, model, status, assigned_to, created_at, updated_at
+- **Terminal**: id, provider_id, partner_id, asset_id, label, capabilities, status, created_at
+- `EQP-R01` Asset creation requires provider, non-empty lowercase kind and non-empty serial, starts in stock and enforces serial uniqueness per provider.
+- `EQP-R02` Asset status accepts only stock, assigned, active, returned or retired and update remains tenant scoped.
+- `EQP-R03` Terminal creation requires provider and non-empty trimmed label, starts registered and enforces label uniqueness per provider.
+- `EQP-R04` Terminal capabilities accept only card, contactless, pix or qr, and an empty capability list defaults to card.
+- `EQP-R05` Terminal reads are tenant scoped and a terminal from another tenant is not found.
+
+**Stories:**
+- `EQP-UC01` [P1] Operator registers and assigns physical payment equipment (EQP-R01, EQP-R02)
+  - Given a new serial, when an asset is created, then it starts in stock
+  - Given the same serial in the tenant, when creation is retried, then it conflicts
+  - Given an unsupported status, when asset status is changed, then it is invalid
+- `EQP-UC02` [P2] Operator registers a payment terminal (EQP-R03, EQP-R04, EQP-R05)
+  - Given card and pix capabilities, when a terminal is created, then it starts registered
+  - Given no capabilities, when a terminal is created, then capabilities default to card
+  - Given a terminal in another tenant, when it is read, then it is not found
+
+## products (PRD) - Deterministic sandbox quotes and lifecycle of insurance, capitalization and credit contracts.
+- **Quote**: kind, amount_cents, fee_bps, premium_cents, currency, reference, sandbox
+- **Contract**: id, provider_id, kind, person_id, external_ref, status, premium_cents, created_at
+- States Contract: quoted -> active | cancelled
+- `PRD-R01` Product kind must be insurance, capitalization or credit; any other kind is invalid.
+- `PRD-R02` A quote requires amount_cents > 0 and calculates premium_cents as amount_cents times the deterministic kind fee_bps divided by 10000 in BRL.
+- `PRD-R03` Sandbox quote references are deterministic for the same kind, person and amount, and every quote is marked sandbox=true.
+- `PRD-R04` Contract issuance requires amount_cents > 0 and a non-empty quote reference, and derives a deterministic sandbox issue reference.
+- `PRD-R05` Contract creation requires provider_id and a valid kind, rejects negative premium_cents, and starts the contract as quoted.
+- `PRD-R06` When person_id is present on a contract, the person must exist in the same provider tenant through person-service.
+- `PRD-R07` Only quoted or active contracts can transition to cancelled; cancelled or unknown contracts cannot transition again.
+
+**Stories:**
+- `PRD-UC01` [P1] Operator quotes a financial product deterministically (PRD-R01, PRD-R02, PRD-R03)
+  - Given a credit amount of 10000 cents, when the operator quotes it, then fee_bps is 500 and premium_cents is 500
+  - Given the same quote input twice, when quotes are requested, then both references are identical
+  - Given an unsupported product kind, when a quote is requested, then it is rejected
+- `PRD-UC02` [P1] Operator creates and cancels a product contract (PRD-R04, PRD-R05, PRD-R06, PRD-R07)
+  - Given an existing person in the tenant, when the operator creates an insurance contract, then it starts as quoted
+  - Given an unknown person in the tenant, when contract creation is attempted, then it returns not found
+  - Given a quoted contract, when the operator cancels it, then its status becomes cancelled
+
+## payments (PAY) - Sandbox payments and captures, public payment links, recurring debits and PCI-safe card tokenization.
+- **Payment**: id, provider_id, partner_id, person_id, method, amount_cents, currency, status, sandbox, external_id, idempotency_key, created_at, updated_at
+- **Capture**: id, provider_id, terminal_id, payment_id, channel, idempotency_key, created_at
+- **PaymentLink**: id, provider_id, partner_id, kind, amount_cents, currency, description, token, active, max_uses, uses, expires_at, created_at
+- **RecurringDebit**: id, provider_id, person_id, plan_id, amount_cents, day_of_month, status, next_run, created_at
+- **CardToken**: id, provider_id, partner_id, person_id, token, brand, last4, exp_month, exp_year, status, created_at
+- **Refund**: id, provider_id, payment_id, amount_cents, status, idempotency_key, created_at, processed_at
+- States Payment: authorized -> captured | cancelled | failed; captured -> refunded
+- States PaymentLink: active -> revoked | exhausted | expired
+- States CardToken: active -> revoked
+- `PAY-R01` Payment creation accepts only card, pix or boleto, amount_cents > 0, defaults currency to BRL, starts authorized and sandbox=true.
+- `PAY-R02` A repeated payment idempotency key in the same provider returns the existing payment with replayed=true instead of creating a duplicate.
+- `PAY-R03` A manual payment status update accepts only captured, cancelled or failed and applies only authorized to those targets through the payment lifecycle guard; terminal states cannot transition, and captured to refunded is reserved for refund processing under PAY-R15b.
+- `PAY-R04` Capture atomically creates a captured payment and its capture in one transaction; channel defaults to digital and only digital or physical are accepted.
+- `PAY-R05` A repeated capture idempotency key in the same provider returns the existing payment and capture with replayed=true.
+- `PAY-R06` Payment-link creation accepts only static or recurring, amount_cents > 0, positive max_uses when present, future RFC3339 expires_at when present, and starts active with a generated token.
+- `PAY-R07` Public link preview resolves unknown or expired tokens as not found and exposes only display fields, never tenant internals.
+- `PAY-R08` Paying a link resolves token guards, creates the payment through charge-service, atomically consumes one use and binds link to payment.
+- `PAY-R09` A replayed idempotent link payment already bound to the link does not consume another use.
+- `PAY-R10` Recurring debit creation requires provider_id, person_id, amount_cents > 0 and day_of_month between 1 and 28; it starts active.
+- `PAY-R11` Card tokenization accepts only a 13-to-19-digit PAN passing Luhn and expiration metadata within valid numeric ranges.
+- `PAY-R12` Tokenization discards the PAN and persists only token, brand, last4, expiration metadata, tenant ownership and status.
+- `PAY-R13` Resolving a card token returns it only while active; revoked or unknown tokens resolve as not found.
+- `PAY-R14` Card brand is derived deterministically as visa, amex, mastercard, discover or other from PAN prefix rules before the PAN is discarded.
+- `PAY-R15` {'summary': 'Queued transaction and refund commands are durable, validated and idempotent.', 'parts': {'PAY-R15a': 'A queued transaction or refund command requires a non-empty command id and operation idempotency key, is validated before enqueueing and again before dispatch, and is published to the charge JetStream stream before the API returns queued.', 'PAY-R15b': 'A sandbox refund is full-payment only, requires a captured payment in the same tenant, and atomically persists the refund plus the payment transition to refunded.', 'PAY-R15c': 'A repeated refund command or idempotency key returns the existing refund without changing the payment or creating a duplicate.'}}
+
+**Stories:**
+- `PAY-UC01` [P1] Operator authorizes and captures a sandbox payment idempotently (PAY-R01, PAY-R02, PAY-R03, PAY-R04, PAY-R05)
+  - Given a pix payment of 1000 cents, when it is created, then it starts authorized in BRL and sandbox=true
+  - Given the same idempotency key twice, when payment creation is retried, then the second response replays the first payment
+  - Given a capture request without channel, when it is submitted, then a digital capture and captured payment are created
+- `PAY-UC02` [P1] Payer uses a public payment link (PAY-R06, PAY-R07, PAY-R08, PAY-R09)
+  - Given an active static link, when the payer pays it, then a payment is created and the link uses increase by one
+  - Given the same payment idempotency key already bound to the link, when the payer retries, then no extra use is consumed
+  - Given an expired link token, when the payer previews it, then the result is not found
+- `PAY-UC04` [P1] Operator tokenizes card data without storing the PAN (PAY-R11, PAY-R12, PAY-R13, PAY-R14)
+  - Given a Luhn-valid visa PAN, when it is tokenized, then only brand visa and last4 are stored
+  - Given a PAN failing Luhn, when tokenization is attempted, then it is rejected
+  - Given a revoked token, when it is resolved, then the result is not found
+- `PAY-UC03` [P2] Operator schedules a recurring debit (PAY-R10)
+  - Given day_of_month 31, when the debit is created, then it is rejected
+  - Given day_of_month 28 and a positive amount, when the debit is created, then it starts active
+- `PAY-UC05` [P2] Operator queues a sandbox transaction or full refund for asynchronous processing (PAY-R03, PAY-R15a, PAY-R15b, PAY-R15c)
+  - Given a valid payment command, when it is queued, then the API returns queued and the durable consumer creates the payment idempotently
+  - Given a captured payment, when a full refund command is processed, then the payment becomes refunded and a refund record is persisted
+  - Given the same refund idempotency key redelivered, when the command is processed again, then no duplicate refund is created
+
+## wallet (WAL) - Tenant wallet accounts, immutable ledger postings and user-scheduled payments.
+- **Account**: id, provider_id, person_id, partner_id, kind, currency, created_at
+- **LedgerEntry**: id, provider_id, account_id, direction, amount_cents, reference, payment_id, created_at
+- **ScheduledPayment**: id, provider_id, account_id, beneficiary, amount_cents, scheduled_for, status, created_by, created_at
+- States ScheduledPayment: scheduled -> paid | cancelled
+- `WAL-R01` Wallet account creation requires provider_id, defaults kind to settlement and currency to BRL.
+- `WAL-R02` Balance reads outside the owning provider tenant return not found, making cross-tenant reads indistinguishable from missing accounts.
+- `WAL-R03` Ledger posting accepts only credit or debit direction and amount_cents > 0.
+- `WAL-R04` A debit posting is rejected when it would drive the account balance negative.
+- `WAL-R05` Ledger entries are append-only postings; balance is derived as credits minus debits and entries are never updated in place.
+- `WAL-R06` A ledger posting with a non-empty payment_id is unique per provider, so settlement retries cannot double-credit the account.
+- `WAL-R07` Scheduled payment creation requires provider_id, non-empty beneficiary, amount_cents > 0, scheduled_for and an account owned by the same tenant.
+- `WAL-R08` A scheduled payment starts in scheduled status.
+
+**Stories:**
+- `WAL-UC01` [P1] Operator posts balanced ledger entries to a wallet account (WAL-R01, WAL-R02, WAL-R03, WAL-R04, WAL-R05, WAL-R06)
+  - Given a settlement account, when a credit of 1000 cents is posted, then the derived balance increases by 1000
+  - Given insufficient balance, when a debit is posted, then it is rejected and no ledger entry is created
+  - Given the same payment_id posting retried by settlement, when it is posted again, then the unique constraint prevents a duplicate credit
+- `WAL-UC02` [P2] User schedules a future payment from their tenant wallet (WAL-R07, WAL-R08)
+  - Given an account in the same tenant, when the user schedules a payment, then it starts as scheduled
+  - Given an account in another tenant, when scheduling is attempted, then the result is not found
+
+## settlement (SET) - Receivable scheduling, settlement saga, anticipation simulation and reconciliation between charge and wallet.
+- **Receivable**: id, provider_id, account_id, payment_id, amount_cents, due_date, status, created_at
+- **SettlementRun**: id, provider_id, up_to, settled_count, settled_cents, created_by, created_at
+- **AnticipationRequest**: id, provider_id, receivable_id, requested_cents, fee_bps, net_cents, status, created_at
+- **ReconciliationReport**: id, provider_id, period, captured_cents, settled_cents, divergent_count, details, created_by, created_at
+- States Receivable: scheduled -> settling -> settled
+- `SET-R01` Receivable creation requires provider_id, account_id, amount_cents > 0 and due_date; it starts scheduled.
+- `SET-R02` A settlement run selects only scheduled receivables in the provider tenant whose due_date is not after the run up_to instant.
+- `SET-R03` Claiming a receivable atomically moves scheduled to settling; a concurrent run that loses the claim skips that receivable.
+- `SET-R04` Settlement uses a saga per receivable: claim, credit wallet, then confirm settled; a failed credit reverts the receivable to scheduled.
+- `SET-R05` A crash after wallet credit and before confirmation may leave a receivable in settling for operational reconciliation instead of hiding the gap.
+- `SET-R06` A settlement run persists settled_count, settled_cents, up_to and actor after processing.
+- `SET-R07` Anticipation requires a scheduled receivable, requested_cents > 0 and fee_bps between 0 and 10000; the request always stays simulated.
+- `SET-R08` Anticipation net_cents equals requested_cents minus requested_cents times fee_bps divided by 10000 using integer cents.
+- `SET-R09` Reconciliation compares captured payments from charge-service with settled receivables and counts captured payments without a receivable as divergences.
+- `SET-R10` Anticipation never executes an advance or moves money; it only persists a reproducible simulation.
+
+**Stories:**
+- `SET-UC01` [P1] Operator settles due receivables into wallet accounts (SET-R01, SET-R02, SET-R03, SET-R04, SET-R05, SET-R06)
+  - Given a due scheduled receivable, when settlement runs, then the wallet is credited and the receivable becomes settled
+  - Given two concurrent settlement runs, when both see the same receivable, then only one claims and settles it
+  - Given a wallet credit failure, when settlement runs, then the receivable returns to scheduled and the run fails
+- `SET-UC03` [P1] Operator reconciles captured payments against settled receivables (SET-R09)
+  - Given one captured payment without a receivable, when reconciliation runs, then divergent_count is one and the report is persisted
+- `SET-UC02` [P2] Operator simulates receivable anticipation (SET-R07, SET-R08, SET-R10)
+  - Given a scheduled receivable and fee of 250 bps, when 10000 cents are requested, then net_cents is 9750 and status is simulated
+  - Given a settled receivable, when anticipation is requested, then it is rejected as an invalid transition
+
+## benefits (BEN) - TechBanPoints ledger, recurring-benefit plans, marketplace offers and LGPD offer consents.
+- **PointsAccount**: id, provider_id, person_id, balance, created_at
+- **PointsEntry**: id, provider_id, account_id, direction, points, reason, created_at
+- **Plan**: id, provider_id, name, description, monthly_cents, active, created_at
+- **Offer**: id, provider_id, partner_name, title, category, points_cost, price_cents, available, acquisition_source, created_at
+- **OfferConsent**: id, provider_id, offer_id, person_id, source, granted, created_at
+- `BEN-R01` Reading a points balance requires tenant and person and auto-provisions the points account on first use.
+- `BEN-R02` A points entry accepts only earn, redeem or expire with points > 0, and non-earn movements enforce sufficient balance inside the store transaction.
+- `BEN-R03` Plan creation requires tenant and non-empty trimmed name, monthly_cents >= 0, starts active and enforces name uniqueness per provider.
+- `BEN-R04` Offer upsert requires tenant, partner name, title and category and uses the tuple provider, partner name and title as its idempotency key.
+- `BEN-R05` Offer consent requires tenant, offer, person and source, and both offer and person must exist in the same tenant before recording.
+- `BEN-R06` Offer consent stores only the consent source, granted flag, timestamp and cross-service person reference needed for LGPD traceability.
+
+**Stories:**
+- `BEN-UC01` [P1] Operator posts benefit points safely (BEN-R01, BEN-R02)
+  - Given a person without a points account, when balance is read, then an account is provisioned with zero balance
+  - Given zero points or an unknown direction, when posting is attempted, then it is invalid
+  - Given insufficient balance, when redeem or expire is attempted, then the store rejects it transactionally
+- `BEN-UC03` [P1] Operator records LGPD consent for an offer (BEN-R05, BEN-R06)
+  - Given an unknown offer, when consent is created, then it is not found
+  - Given a person missing in the tenant, when consent is created, then it is not found
+  - Given valid offer and person, when consent is created, then source, granted flag and timestamp are persisted
+- `BEN-UC02` [P2] Operator manages plans and marketplace offers (BEN-R03, BEN-R04)
+  - Given a valid plan, when it is created, then it starts active
+  - Given the same plan name in the provider, when creation is repeated, then it conflicts
+  - Given the same partner and title, when an offer is upserted, then the existing catalog entry is updated idempotently
+
+## notification (NTF) - Tenant-scoped outbound notifications and sandbox event-driven notification generation.
+- **Notification**: id, provider_id, channel, recipient, subject, body, status, dispatched_at, sent_at, created_at
+- States Notification: pending -> sent
+- `NTF-R01` Notification creation requires tenant, non-empty channel, recipient and body, trims input and starts pending.
+- `NTF-R02` A consumed domain event creates an event-channel notification addressed to the tenant only when the payload contains providerId.
+- `NTF-R03` Notification consumption negatively acknowledges store failures so JetStream redelivers the event at least once.
+- `NTF-R04` Sandbox dispatch requires a tenant and marks every pending notification of that tenant as sent without calling a real external channel.
+
+**Stories:**
+- `NTF-UC01` [P1] Operator creates and dispatches a sandbox notification (NTF-R01, NTF-R04)
+  - Given valid notification fields, when creation occurs, then the notification starts pending
+  - Given pending notifications in a tenant, when dispatch runs, then they become sent without external network calls
+  - Given a missing body, when creation is attempted, then it is invalid
+- `NTF-UC02` [P2] Consumer turns domain events into notifications reliably (NTF-R02, NTF-R03)
+  - Given an event with providerId, when consumed, then an event notification is created for that tenant
+  - Given a transient store failure, when consumption fails, then the message is negatively acknowledged for redelivery
+
+## audit (AUD) - Immutable tenant-aware audit trail for events consumed from sibling service streams.
+- **AuditEvent**: id, provider_id, stream, seq, subject, payload, received_at
+- `AUD-R01` Recording an audit event requires non-empty stream, subject and positive stream sequence.
+- `AUD-R02` The pair stream and sequence is the idempotency key; a duplicate delivery is acknowledged without another audit row.
+- `AUD-R03` Audit rows are append-only terminal records and the service does not emit audit events about its own records.
+
+**Stories:**
+- `AUD-UC01` [P1] Consumer records each domain event exactly once in the audit trail (AUD-R01, AUD-R02, AUD-R03)
+  - Given a new stream sequence, when an event is consumed, then an immutable audit row is recorded
+  - Given the same stream and sequence redelivered, when consumed again, then no duplicate row is created
+  - Given a missing subject or zero sequence, when recording is attempted, then it is invalid
+
+## whitelabel (WHL) - Versioned tenant branding/settings, provider reference catalogs and maintenance windows.
+- **Setting**: id, owner_kind, owner_id, key, value, version, updated_by, created_at, updated_at
+- **Ref**: id, provider_id, kind, code, name, meta, active, created_at
+- **MaintenanceWindow**: id, provider_id, title, starts_at, ends_at, status, created_at
+- **SettingHistory**: id, setting_id, owner_kind, owner_id, key, value, version, changed_by, created_at
+- States Ref: active <-> inactive
+- States MaintenanceWindow: scheduled | active -> closed
+- `WHL-R01` Setting owner kind must be provider or partner, owner id is required, key must belong to the closed catalog and value is limited to 4000 characters.
+- `WHL-R02` Every setting upsert increments the current version and atomically updates the current row while appending the same version to setting history.
+- `WHL-R03` Reference creation requires provider, supported kind, non-empty code and name, starts active and enforces code uniqueness per provider and kind.
+- `WHL-R04` Reference kinds are limited to brand, arrangement, bank, acquirer and mcc; listing with any other kind is invalid.
+- `WHL-R05` Reference update may change only name and active flag within the caller tenant.
+- `WHL-R06` Maintenance window creation requires tenant, non-empty title and RFC3339 start before end, and starts scheduled.
+- `WHL-R07` Closing a maintenance window is tenant scoped and moves it to closed without deleting its history.
+
+**Stories:**
+- `WHL-UC01` [P1] Operator versions tenant branding configuration (WHL-R01, WHL-R02)
+  - Given a valid brand key, when it is upserted twice, then versions increment and both history rows exist
+  - Given an unknown setting key, when upsert is attempted, then it is invalid
+  - Given a value over 4000 characters, when upsert is attempted, then it is invalid
+- `WHL-UC02` [P2] Operator manages tenant reference catalogs (WHL-R03, WHL-R04, WHL-R05)
+  - Given a new bank code, when a reference is created, then it starts active
+  - Given the same kind and code in the provider, when creation is repeated, then it conflicts
+  - Given an unsupported reference kind, when listing is requested, then it is invalid
+- `WHL-UC03` [P2] Operator schedules and closes maintenance windows (WHL-R06, WHL-R07)
+  - Given end after start, when a window is created, then it starts scheduled
+  - Given end before start, when creation is attempted, then it is invalid
+  - Given a window in another tenant, when closing is attempted, then it is not found
+
+## Non-functional
+- `NF01` Every state-changing mutation in an event-producing bounded context is committed with its outbox record in one transaction and published asynchronously to JetStream.
+- `NF02` Every internal service-to-service HTTP call uses explicit timeout, bounded retry for idempotent or safe calls, and a circuit breaker.
+- `NF03` Card PANs are validated in memory and never persisted, logged or emitted in events.
+- `NF04` Every service exposes health, readiness, metrics and distributed traces with tenant-scoped structured logs.
+- `NF05` Every domain table and domain event carries provider_id for tenant isolation.
+
+## Assumptions (assumed, not confirmed)
+- `A02` The sandbox acquirer is the only acquirer family currently implemented.
+- `A03` Short-lived signed JWTs are accepted as sufficient authorization proof inside the trusted cluster; immediate token revocation is not implemented.
+- `A04` Internal service-to-service HTTP endpoints are assumed to be reachable only inside the trusted cluster network boundary.
+- `A05` Sandbox refunds are full-payment refunds only; partial refund accounting is a future business decision.
+- `A06` Frontend channel behavior is represented only at the gateway boundary; detailed React rendering remains outside this backend adoption.
+- `A07` authn/authz security control-plane records are assumed exempt from domain-event publication until a privacy-safe audit contract is approved; audit never emits events about its own rows.
+
+## Constraints
+- **team**: case study maintained by a small team without dedicated operations
+- **deadline**: no fixed external deadline; architecture quality is the goal
+- **budget_monthly**: local development budget only
+- **infra_allowed**: ['podman-compose', 'kind-or-k3s', 'postgresql', 'nats-jetstream', 'prometheus', 'grafana', 'jaeger']
+- **infra_forbidden**: ['real-acquirer-network', 'pan-storage']
+
+## Technical plan
+- **backend**: Go with net/http, database/sql and log/slog
+- **database**: PostgreSQL with one database per service and goose migrations
+- **messaging**: NATS JetStream with transactional outbox relay
+- **observability**: OpenTelemetry traces, Prometheus metrics, Grafana dashboards and Jaeger
+- **orchestration**: podman-compose using the Compose file format for development and Kubernetes manifests for chaos testing
+- **frontend**: React SPAs outside this backend adoption scope
+- `D01` Go net/http, database/sql and slog without a web framework
+  - because: constraints: small case-study team and production-oriented transparency
+  - rejected: framework-centric hexagonal implementations
+  - accepted_loss: more explicit wiring in every cmd/<service>/main.go
+  - revisit_when: routing or validation duplication becomes a measured maintenance cost
+- `D02` PostgreSQL database-per-service with goose migrations owned by each service
+  - because: NF05 tenant isolation and the microservices case-study constraint
+  - rejected: one shared database with service-owned schemas
+  - accepted_loss: cross-service references are text projections without foreign keys
+  - revisit_when: operational cost outweighs boundary isolation in the case study
+- `D03` NATS JetStream receives domain events only through the transactional outbox relay
+  - because: NF01 forbids dual-write loss between database mutation and event publication
+  - rejected: direct publish after commit or publish inside the request transaction
+  - accepted_loss: events are at-least-once and require idempotent consumers
+  - revisit_when: a broker-supported exactly-once transaction model is adopted
+- `D04` Every service uses hexagonal ports and adapters with dependencies wired in cmd/<service>/main.go
+  - because: the architecture constraint requires domain purity and testable boundaries
+  - rejected: global singletons or direct adapter imports from domain code
+  - accepted_loss: more interface boilerplate in small services
+  - revisit_when: a service becomes large enough to need module-internal composition
+- `D05` JWT claims carry provider tenant and scopes; services enforce scopes locally and never trust forgeable identity headers
+  - because: NF05 and A03 require tenant-safe authorization without a hot-path authz call
+  - rejected: per-request introspection for every authenticated call
+  - accepted_loss: revocation latency exists until token expiration or introspection is added
+  - revisit_when: high-risk operations require immediate revocation
+- `D06` All acquirer and financial-product integrations are deterministic sandbox adapters
+  - because: constraints forbid real-acquirer-network access and pan-storage in this case study
+  - rejected: live provider credentials or external network calls
+  - accepted_loss: production provider certification is not proven
+  - revisit_when: a homologated provider contract and credentials exist
+- `D07` Microservices are intentionally fine-grained for the architecture case study
+  - because: constraints prioritize observable service boundaries, NF02 isolation and chaos-engineering validation
+  - rejected: modular monolith or coarse-grained services
+  - accepted_loss: higher deployment and operational complexity
+  - revisit_when: the case changes from architecture study to cost-sensitive production
+- `D08` Internal HTTP clients use platform.ResilientClient with timeout, bounded retry and circuit breaker
+  - because: NF02 requires failure isolation between services
+  - rejected: unbounded retries or direct net/http calls per adapter
+  - accepted_loss: non-idempotent writes need explicit idempotency before retry
+  - revisit_when: service-level policies need per-route tuning from production metrics
+- `D09` Audit consumes domain events from JetStream into an immutable audit trail
+  - because: financial and administrative actions need independent queryable history
+  - rejected: relying only on mutable service tables or application logs
+  - accepted_loss: audit is eventually consistent
+  - revisit_when: compliance requires synchronous audit writes
+- `D10` OpenTelemetry, Prometheus, Grafana and Jaeger are mandatory service infrastructure
+  - because: NF04 requires correlated traces, metrics and health visibility in a distributed system
+  - rejected: logs-only troubleshooting
+  - accepted_loss: extra local infrastructure containers
+  - revisit_when: the observability backend is outsourced
+- `D11` Secrets and credentials are supplied through environment variables or secret stores, never source code
+  - because: security constraints for a production-oriented payment case study
+  - rejected: committed development credentials or hard-coded secrets
+  - accepted_loss: local setup requires environment composition
+  - revisit_when: a managed secret store is introduced
+- `D12` Go dependencies are pinned through go.mod and go.sum and scanned before publication
+  - because: supply-chain integrity is required for payment-adjacent software
+  - rejected: floating dependency versions
+  - accepted_loss: dependency updates require explicit maintenance
+  - revisit_when: automated dependency update tooling is adopted
+- `D13` SQL access uses database/sql parameterized statements owned by repository adapters
+  - because: injection resistance and hexagonal isolation are required
+  - rejected: string-concatenated SQL or domain-layer query building
+  - accepted_loss: repository code is explicit and repetitive
+  - revisit_when: query complexity justifies a controlled query builder
+- `D14` Kubernetes manifests declare readiness, resource limits and replicas for chaos validation
+  - because: NF02 and the production-oriented constraint require behavior under failure to be observable
+  - rejected: single unreplicated local processes as the only validation target
+  - accepted_loss: manifest maintenance duplicates service metadata
+  - revisit_when: a deployment platform generates these manifests
+- `D15` Domain timestamps are stored and emitted as UTC RFC3339 text
+  - because: financial ordering and reconciliation need one unambiguous time representation
+  - rejected: local-time or mixed timestamp formats
+  - accepted_loss: presentation layers must convert time zones
+  - revisit_when: a typed database migration standard replaces text timestamps
+- `D16` Externally exposed identifiers are random platform-generated text IDs
+  - because: tenant-safe opaque identifiers avoid leaking sequence or volume information
+  - rejected: sequential numeric ids in public APIs
+  - accepted_loss: database locality is worse than ordered identifiers
+  - revisit_when: write volume makes index locality measurable
+- `D17` GoF structures are internal domain seams: Builder for proposal/contract construction, Factory for payment-method families, Strategy for fee calculation, Command for async transaction/refund requests and Template Method for settlement pipelines
+  - because: the requested restructuring must increase variation points without weakening NF01 outbox atomicity or NF02 failure isolation
+  - rejected: framework-level inheritance or cross-service shared base classes
+  - accepted_loss: more small domain types and wiring in the five affected services
+  - revisit_when: a pattern proves indirection without a real variation point
+- `D18` Charge commands use the service-owned CHARGE_EVENTS JetStream stream with command subjects, a filtered durable consumer, publish message IDs and idempotent handlers
+  - because: commands must survive process failure while NF01 keeps domain mutations event-consistent and redelivery must not duplicate money movement
+  - rejected: a separate overlapping commands stream or an in-memory queue
+  - accepted_loss: the legacy stream name remains EVENTS even though it also carries service-owned commands
+  - revisit_when: NATS object storage or a non-overlapping stream migration is introduced
+- `D19` The sandbox MDR strategy is zero-fee by default and provider/product fee algorithms remain deterministic injected strategies
+  - because: no adopted business rule defines real acquirer MDR rates and constraints forbid real acquirer calls
+  - rejected: inventing production MDR rates in the case study
+  - accepted_loss: the strategy seam is structural until a homologated tariff model exists
+  - revisit_when: provider-specific MDR rules are approved
+- `D20` Sandbox refunds are full-payment refunds processed asynchronously by charge-service
+  - because: PAY-R15b limits scope to a testable refund side effect without inventing partial-refund accounting
+  - rejected: partial refunds or real chargeback simulation
+  - accepted_loss: partial refund operations remain unsupported
+  - revisit_when: partial refund ledger semantics are specified
+- `D21` Public service APIs are versioned under /api/v1 and internal service-to-service APIs under /internal/v1
+  - because: the edge needs a stable public contract while cluster-only endpoints remain explicitly non-public
+  - rejected: unversioned endpoint paths or exposing internal endpoints through the gateway
+  - accepted_loss: breaking contract changes require a future parallel API version
+  - revisit_when: a v2 public contract is needed
+- `D22` HTTP adapters use the platform JSON error envelope {"error": message} with sentinel-error-to-status mapping
+  - because: clients need a small consistent failure contract across fine-grained services
+  - rejected: service-specific error schemas or leaking infrastructure details
+  - accepted_loss: field-level validation metadata is not represented
+  - revisit_when: public clients require machine-readable validation fields
+- `D23` Payment lifecycle guards are represented as explicit State objects in charge-service
+  - because: PAY-R03 and PAY-R15b share terminal-state invariants that were split between a transition map and refund flow
+  - rejected: duplicating transition maps per entrypoint or exposing state objects outside the domain
+  - accepted_loss: a small amount of additional domain structure is needed for a finite lifecycle
+  - revisit_when: payment lifecycle gains enough distinct behavior to justify richer per-state operations
+- `D24` Charge command validation is an ordered Chain of Responsibility inside the domain
+  - because: PAY-R15a validation must stay consistent before enqueueing and after JetStream redelivery while remaining extensible
+  - rejected: one growing validate method with duplicated command-type branches
+  - accepted_loss: small validator types add indirection for a currently short validation chain
+  - revisit_when: validators need command-specific asynchronous dependencies
+- `D25` Settlement saga collaborators are coordinated by a domain Mediator while pipeline template methods retain the fixed algorithm order
+  - because: SET-R04 and SET-R09 coordinate store, wallet and charge collaborators that should not know about each other
+  - rejected: letting pipeline steps orchestrate unrelated collaborators directly or merging mediator and service responsibilities
+  - accepted_loss: the mediator duplicates some application-service vocabulary while integration remains small
+  - revisit_when: settlement gains independent asynchronous participants or process-manager semantics
+- `D26` Internal HTTP resilience is composed through Decorator wrappers around a JSON transport
+  - because: retry, circuit breaking and metrics are separable resilience behaviors required by NF02 without changing service contracts
+  - rejected: keeping all resilience behavior embedded in one monolithic client implementation
+  - accepted_loss: call construction is more explicit and requires tests to preserve ordering
+  - revisit_when: service-mesh or gRPC adoption moves resilience out of process
+
+## Data model
+- **Representative**: id: text pk, provider_id: text tenant not null, partner_id: text null, user_id: text null, name: text not null, code: text not null unique per provider, status: text default active, created_at: timestamp utc
+- **Proposal**: id: text pk, provider_id: text tenant not null, partner_id: text null, person_id: text null cross-service, title: text not null, amount_cents: bigint null, status: text workflow, reason: text null, created_by: text null, decided_by: text null, decided_at: timestamp null, created_at: timestamp utc, updated_at: timestamp utc
+- **Tariff**: id: text pk, provider_id: text tenant not null, partner_id: text null, name: text not null, level: integer >= 0, percent_bps: integer 0..10000, fixed_cents: integer >= 0, version: integer default 1, active: boolean, created_at: timestamp utc
+- **Lead**: id: text pk, provider_id: text tenant not null, partner_id: text null, name: text not null, region: text null, stage: text funnel, owner_id: text null, notes: text null, created_at: timestamp utc, updated_at: timestamp utc
+- **Quote**: kind: text product kind, amount_cents: bigint > 0, fee_bps: bigint deterministic, premium_cents: bigint calculated, currency: text BRL, reference: text deterministic, sandbox: boolean true
+- **Contract**: id: text pk, provider_id: text tenant not null, kind: text product kind, person_id: text null cross-service, external_ref: text null, status: text workflow, premium_cents: bigint >= 0 null, created_at: timestamp utc
+- **Payment**: id: text pk, provider_id: text tenant not null, partner_id: text null, person_id: text null cross-service, method: text card|pix|boleto, amount_cents: bigint > 0, currency: text default BRL, status: text workflow, sandbox: boolean true, external_id: text null, idempotency_key: text unique per provider, created_at: timestamp utc, updated_at: timestamp utc
+- **Capture**: id: text pk, provider_id: text tenant not null, terminal_id: text null cross-service, payment_id: text fk payments, channel: text digital|physical, idempotency_key: text unique per provider, created_at: timestamp utc
+- **PaymentLink**: id: text pk, provider_id: text tenant not null, partner_id: text null, kind: text static|recurring, amount_cents: bigint > 0, currency: text default BRL, description: text null, token: text unique, active: boolean, max_uses: bigint null positive, uses: bigint default 0, expires_at: timestamp null, created_at: timestamp utc
+- **RecurringDebit**: id: text pk, provider_id: text tenant not null, person_id: text cross-service, plan_id: text null, amount_cents: bigint > 0, day_of_month: integer 1..28, status: text default active, next_run: timestamp null, created_at: timestamp utc
+- **CardToken**: id: text pk, provider_id: text tenant not null, partner_id: text null, person_id: text null cross-service, token: text unique, brand: text derived, last4: text derived, exp_month: integer null, exp_year: integer null, status: text default active, created_at: timestamp utc
+- **Account**: id: text pk, provider_id: text tenant not null, person_id: text null cross-service, partner_id: text null, kind: text default settlement, currency: text default BRL, created_at: timestamp utc
+- **LedgerEntry**: id: text pk, provider_id: text tenant not null, account_id: text fk wallet_accounts, direction: text credit|debit, amount_cents: bigint > 0, reference: text null, payment_id: text null unique per provider, created_at: timestamp utc
+- **ScheduledPayment**: id: text pk, provider_id: text tenant not null, account_id: text fk wallet_accounts, beneficiary: text not null, amount_cents: bigint > 0, scheduled_for: timestamp, status: text default scheduled, created_by: text null, created_at: timestamp utc
+- **Receivable**: id: text pk, provider_id: text tenant not null, account_id: text cross-service, payment_id: text null cross-service, amount_cents: bigint > 0, due_date: timestamp, status: text scheduled|settling|settled, created_at: timestamp utc
+- **SettlementRun**: id: text pk, provider_id: text tenant not null, up_to: timestamp, settled_count: integer, settled_cents: bigint, created_by: text null, created_at: timestamp utc
+- **AnticipationRequest**: id: text pk, provider_id: text tenant not null, receivable_id: text fk receivables, requested_cents: bigint > 0, fee_bps: bigint 0..10000, net_cents: bigint calculated, status: text simulated, created_at: timestamp utc
+- **ReconciliationReport**: id: text pk, provider_id: text tenant not null, period: text null, captured_cents: bigint, settled_cents: bigint, divergent_count: integer, details: text null, created_by: text null, created_at: timestamp utc
+- **Refund**: id: text pk, provider_id: text tenant not null, payment_id: text fk payments, amount_cents: bigint > 0, status: text processed, idempotency_key: text unique per provider, created_at: timestamp utc, processed_at: timestamp utc
+- **Asset**: id: text pk, provider_id: text tenant not null, partner_id: text null, kind: text lowercase not null, serial: text unique per provider, model: text null, status: text stock|assigned|active|returned|retired, assigned_to: text null, created_at: timestamp utc, updated_at: timestamp utc
+- **AuditEvent**: id: text pk, provider_id: text tenant null, stream: text not null, seq: bigint not null, subject: text not null, payload: json text not null, received_at: timestamp utc
+- **CheckoutPage**: token: text credential, method: text pix|boleto|card, amount_cents: bigint positive, description: text
+- **Grant**: id: text pk, provider_id: text tenant not null, user_id: text not null, account_id: text not null, created_at: timestamp utc
+- **Invite**: id: text pk, provider_id: text tenant not null, email: text not null, role: text not null, token: text unique secret, status: text pending|accepted|revoked|expired, expires_at: timestamp utc, accepted_at: timestamp null, created_by: text null, created_at: timestamp utc
+- **MaintenanceWindow**: id: text pk, provider_id: text tenant not null, title: text not null, starts_at: timestamp utc, ends_at: timestamp utc, status: text scheduled|active|closed, created_at: timestamp utc
+- **Notification**: id: text pk, provider_id: text tenant not null, channel: text not null, recipient: text not null, subject: text null, body: text not null, status: text pending|sent, dispatched_at: timestamp null, sent_at: timestamp null, created_at: timestamp utc
+- **Offer**: id: text pk, provider_id: text tenant not null, partner_name: text not null, title: text not null, category: text not null, points_cost: bigint null, price_cents: bigint null, available: boolean, acquisition_source: text null, created_at: timestamp utc
+- **OfferConsent**: id: text pk, provider_id: text tenant not null, offer_id: text not null, person_id: text cross-service not null, source: text not null, granted: boolean, created_at: timestamp utc
+- **Partner**: id: text pk, provider_id: text tenant not null, slug: text unique per provider, name: text not null, status: text active|suspended|offboarded, created_at: timestamp utc
+- **Person**: id: text pk, provider_id: text tenant not null, partner_id: text null, kind: text pf|pj, name: text not null, document: text unique per provider, email: text null, status: text active, created_at: timestamp utc
+- **Plan**: id: text pk, provider_id: text tenant not null, name: text unique per provider, description: text null, monthly_cents: bigint >= 0, active: boolean, created_at: timestamp utc
+- **PlatformStatus**: overall: text ok|degraded, services: map service health, time: timestamp utc
+- **PointsAccount**: id: text pk, provider_id: text tenant not null, person_id: text cross-service not null, created_at: timestamp utc
+- **PointsEntry**: id: text pk, provider_id: text tenant not null, account_id: text not null, direction: text earn|redeem|expire, points: bigint positive, reason: text null, created_at: timestamp utc
+- **Provider**: id: text pk, slug: text globally unique lowercase, name: text not null, status: text active, created_at: timestamp utc
+- **RealtimeEnvelope**: subject: text not null, event: json payload, time: timestamp utc
+- **Ref**: id: text pk, provider_id: text tenant not null, kind: text brand|arrangement|bank|acquirer|mcc, code: text unique per provider/kind, name: text not null, meta: text, active: boolean, created_at: timestamp utc
+- **Relationship**: id: text pk, provider_id: text tenant not null, person_id: text not null, related_id: text not null, kind: text not null, created_at: timestamp utc
+- **Route**: prefix: text not null, upstream: text service name
+- **Session**: token: text pk secret, user_id: text not null, expires_at: timestamp utc, created_at: timestamp utc
+- **Setting**: id: text pk, owner_kind: text provider|partner, owner_id: text not null, key: text closed catalog, value: text <= 4000 chars, version: integer increments, updated_by: text null, updated_at: timestamp utc, created_at: timestamp utc
+- **Terminal**: id: text pk, provider_id: text tenant not null, partner_id: text null, asset_id: text null, label: text unique per provider, capabilities: csv card|contactless|pix|qr, status: text registered, created_at: timestamp utc
+- **User**: id: text pk, provider_id: text tenant not null, partner_id: text null, email: text unique per provider, name: text not null, password_hash: bcrypt text, role: text catalog, status: text active|blocked, created_at: timestamp utc
+- **MFAEnrollment**: user_id: text pk cross-service user, secret: text secret not null, enabled: boolean default false, created_at: timestamp utc
+- **SettingHistory**: id: text pk, setting_id: text not null, owner_kind: text provider|partner, owner_id: text not null, key: text closed catalog, value: text <= 4000 chars, version: integer, changed_by: text null, created_at: timestamp utc
+
+## Contracts
+- Contract `POST /api/v1/proposals`: commercial proposal creation -> COM-R03
+- Contract `POST /api/v1/proposals/{id}/decision`: commercial proposal decision -> COM-R04, COM-R05
+- Contract `GET /api/v1/products/quote`: deterministic product quote -> PRD-R01, PRD-R02, PRD-R03
+- Contract `POST /api/v1/products/contracts`: product contract creation -> PRD-R05, PRD-R06
+- Contract `POST /api/v1/payments`: sandbox payment authorization -> PAY-R01, PAY-R02
+- Contract `POST /api/v1/captures`: atomic sandbox capture -> PAY-R04, PAY-R05
+- Contract `POST /api/v1/pay/{token}`: public payment-link checkout -> PAY-R08, PAY-R09
+- Contract `POST /api/v1/vault/tokens`: card tokenization -> PAY-R11, PAY-R12
+- Contract `POST /internal/v1/entries`: wallet posting used by sibling services -> WAL-R03, WAL-R04, WAL-R06
+- Contract `POST /api/v1/settlements/run`: settlement saga execution -> SET-R02, SET-R03, SET-R04
+- Contract `POST /api/v1/reconciliation/run`: charge versus settlement reconciliation -> SET-R09
+- Contract `commercial.proposal.decided` [event] commercial -> audit-service (COM-R05)
+  - idempotency: audit records stream and sequence exactly once
+  - on_failure: outbox relay retries publication; audit consumer negatively acknowledges transient failures
+- Contract `products.contract.cancelled` [event] products -> audit-service (PRD-R07)
+  - idempotency: audit records stream and sequence exactly once
+  - on_failure: outbox relay retries publication; audit consumer negatively acknowledges transient failures
+- Contract `charge.payment.created` [event] payments -> audit-service (PAY-R01)
+  - idempotency: audit records stream and sequence exactly once
+  - on_failure: outbox relay retries publication; audit consumer negatively acknowledges transient failures
+- Contract `wallet.entry.posted` [event] wallet -> audit-service (WAL-R06)
+  - idempotency: payment_id uniqueness allows safe producer retry; audit deduplicates by stream sequence
+  - on_failure: outbox relay retries publication; audit consumer negatively acknowledges transient failures
+- Contract `settlement.receivable.settled` [event] settlement -> audit-service (SET-R04)
+  - idempotency: receivable claim and wallet payment_id uniqueness make retry safe
+  - on_failure: credit failure reverts to scheduled; outbox relay retries publication
+- Contract `person-exists-internal` [http] person-service -> products (PRD-R06)
+  - idempotency: safe read
+- Contract `wallet-credit-internal` [http] wallet -> settlement (WAL-R06, SET-R04)
+  - idempotency: payment_id unique per provider
+- Contract `POST /api/v1/payments/queued`: queue sandbox transaction command -> PAY-R01, PAY-R15a
+- Contract `POST /api/v1/payments/{id}/refunds`: queue full sandbox refund command -> PAY-R15a, PAY-R15b
+- Contract `charge.command.transaction` [queue] charge-service-api -> charge-service-command-worker (PAY-R01, PAY-R02, PAY-R15a)
+  - idempotency: publish uses command id as message id; execution reuses the payment idempotency key
+  - on_failure: transient dispatch failures are negatively acknowledged and redelivered by JetStream
+- Contract `charge.command.refund` [queue] charge-service-api -> charge-service-command-worker (PAY-R15a, PAY-R15b, PAY-R15c)
+  - idempotency: refund idempotency key and unique full-refund persistence make redelivery safe
+  - on_failure: transient dispatch failures are negatively acknowledged and redelivered by JetStream
+- Contract `charge.refund.processed` [event] payments -> audit-service (PAY-R15b)
+  - idempotency: refund persistence is unique per provider and payment; audit deduplicates by stream sequence
+  - on_failure: outbox relay retries publication; audit consumer negatively acknowledges transient failures
+- Contract `POST /api/v1/auth/login`: identity login with optional MFA -> IAM-R01, IAM-R02, IAM-R03, IAM-R04
+- Contract `POST /api/v1/auth/logout`: session revocation -> IAM-R05
+- Contract `POST /api/v1/users`: tenant user creation -> IAM-R06
+- Contract `POST /api/v1/users/{id}/status`: user activation/blocking -> IAM-R07
+- Contract `POST /api/v1/users/{id}/sessions/revoke`: user session revocation -> IAM-R05
+- Contract `POST /api/v1/users/invites`: invite creation -> IAM-R08
+- Contract `GET /api/v1/invites/{token}/resolve`: public invite preview -> IAM-R09
+- Contract `POST /api/v1/invites/accept`: atomic invite acceptance -> IAM-R09, IAM-R10
+- Contract `POST /internal/v1/tokens`: service-to-service token minting -> IAM-R11, IAM-R12
+- Contract `GET /internal/v1/grants/check`: wallet account grant check -> IAM-R13
+- Contract `POST /api/v1/grants`: account grant creation -> IAM-R13
+- Contract `DELETE /api/v1/grants/{id}`: tenant-scoped account grant removal -> IAM-R13
+- Contract `POST /api/v1/providers`: provider tenant creation -> TEN-R01
+- Contract `GET /internal/v1/providers/by-slug/{slug}`: canonical provider slug resolution -> TEN-R02
+- Contract `POST /api/v1/partners`: partner creation -> TEN-R03
+- Contract `PATCH /api/v1/partners/{id}/status`: partner status administration -> TEN-R04
+- Contract `POST /api/v1/persons`: tenant person creation -> TEN-R05, TEN-R06, TEN-R10
+- Contract `GET /api/v1/persons`: tenant person search -> TEN-R07
+- Contract `POST /api/v1/persons/relationships`: same-tenant person relationship -> TEN-R08
+- Contract `GET /api/v1/persons/{id}/relationships`: bidirectional relationship listing -> TEN-R09
+- Contract `POST /api/v1/assets`: equipment asset registration -> EQP-R01
+- Contract `POST /api/v1/assets/{id}/status`: asset status update -> EQP-R02
+- Contract `POST /api/v1/terminals`: payment terminal registration -> EQP-R03, EQP-R04
+- Contract `GET /api/v1/points`: points balance with account provisioning -> BEN-R01
+- Contract `POST /api/v1/points`: points ledger posting -> BEN-R02
+- Contract `POST /api/v1/plans`: benefit plan creation -> BEN-R03
+- Contract `POST /api/v1/marketplace`: marketplace offer upsert -> BEN-R04
+- Contract `POST /api/v1/marketplace/consents`: LGPD offer consent recording -> BEN-R05, BEN-R06
+- Contract `POST /api/v1/notifications`: sandbox notification creation -> NTF-R01
+- Contract `POST /api/v1/notifications/dispatch`: sandbox notification dispatch -> NTF-R04
+- Contract `GET /api/v1/audit/events`: tenant audit trail query -> AUD-R03
+- Contract `POST /api/v1/settings`: versioned white-label setting upsert -> WHL-R01, WHL-R02
+- Contract `POST /api/v1/refs/{kind}`: provider reference creation -> WHL-R03, WHL-R04
+- Contract `PATCH /api/v1/refs/{kind}/{id}`: provider reference update -> WHL-R05
+- Contract `POST /api/v1/maintenance`: maintenance window scheduling -> WHL-R06
+- Contract `POST /api/v1/maintenance/{id}/close`: maintenance window close -> WHL-R07
+- Contract `GET /api/v1/platform/status`: aggregate platform health -> EDG-R05
+- Contract `GET /api/v1/platform/status/{service}`: per-service platform health -> EDG-R06
+- Contract `GET /api/v1/realtime`: tenant-scoped realtime event stream -> EDG-R07
+- Contract `GET /pay/{token}`: public no-store checkout page -> EDG-R08
+- Contract `provider.provider.created` [event] tenancy -> audit -> edge -> notification (TEN-R01)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `provider.partner.created` [event] tenancy -> audit -> edge -> notification (TEN-R03)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `provider.partner.status_changed` [event] tenancy -> audit -> edge -> notification (TEN-R04)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `person.person.created` [event] tenancy -> audit -> edge -> notification (TEN-R05, TEN-R06)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `person.relationship.created` [event] tenancy -> audit -> edge -> notification (TEN-R08)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `equipment.asset.created` [event] equipment -> audit -> edge -> notification (EQP-R01)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `equipment.asset.status_changed` [event] equipment -> audit -> edge -> notification (EQP-R02)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `equipment.terminal.created` [event] equipment -> audit -> edge -> notification (EQP-R03, EQP-R04)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `whitelabel.setting.changed` [event] whitelabel -> audit -> edge -> notification (WHL-R02)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `whitelabel.ref.created` [event] whitelabel -> audit -> edge -> notification (WHL-R03)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `whitelabel.maintenance.scheduled` [event] whitelabel -> audit -> edge -> notification (WHL-R06)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `whitelabel.maintenance.closed` [event] whitelabel -> audit -> edge -> notification (WHL-R07)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `benefits.points.posted` [event] benefits -> audit -> edge (BEN-R02)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `benefits.plan.created` [event] benefits -> audit -> edge (BEN-R03)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `benefits.offer.upserted` [event] benefits -> audit -> edge (BEN-R04)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `benefits.consent.recorded` [event] benefits -> audit -> edge (BEN-R05, BEN-R06)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `notification.notification.created` [event] notification -> audit -> edge (NTF-R01)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `notification.notifications.dispatched` [event] notification -> audit -> edge (NTF-R04)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `commercial.proposal.created` [event] commercial -> audit -> edge (COM-R03)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `commercial.representative.created` [event] commercial -> audit -> edge (COM-R01)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `commercial.tariff.created` [event] commercial -> audit -> edge (COM-R06)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `commercial.lead.created` [event] commercial -> audit -> edge (COM-R08)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `products.contract.created` [event] products -> audit -> edge (PRD-R05, PRD-R06)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `charge.capture.recorded` [event] payments -> audit -> edge (PAY-R04, PAY-R05)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `charge.payment.status_changed` [event] payments -> audit -> edge (PAY-R03)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `debit.recurring.created` [event] payments -> audit -> edge (PAY-R10)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `link.link.created` [event] payments -> audit -> edge (PAY-R06)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `link.link.revoked` [event] payments -> audit -> edge (PAY-R07)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `link.charge.recorded` [event] payments -> audit -> edge (PAY-R08, PAY-R09)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `vault.token.created` [event] payments -> audit -> edge (PAY-R11, PAY-R12)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `vault.token.revoked` [event] payments -> audit -> edge (PAY-R14)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `wallet.account.created` [event] wallet -> audit -> edge (WAL-R01)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `wallet.payment.scheduled` [event] wallet -> audit -> edge (WAL-R07)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `settlement.receivable.created` [event] settlement -> audit -> edge (SET-R01)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `settlement.run.completed` [event] settlement -> audit -> edge (SET-R05)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `settlement.anticipation.simulated` [event] settlement -> audit -> edge (SET-R08)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+- Contract `settlement.reconciliation.completed` [event] settlement -> audit -> edge (SET-R09)
+  - idempotency: audit records stream and sequence exactly once; realtime fan-out is ephemeral
+  - on_failure: outbox relay retries publication; consumers negatively acknowledge transient failures for redelivery
+
+## Tasks (dependency order; MVP = P1)
+- [x] `T01` Adopted platform foundation and service wiring (setup, -)
+- [x] `T02` Adopted proposal workflow (COM-UC01, P1) **MVP** after T01
+- [x] `T03` Adopted tariff administration (COM-UC02, P2) after T01
+- [x] `T04` Adopted CRM funnel (COM-UC03, P2) after T01
+- [x] `T05` Adopted representative administration (COM-UC04, P3) after T01
+- [x] `T06` Adopted deterministic product quotes (PRD-UC01, P1) **MVP** after T01
+- [x] `T07` Adopted product contract lifecycle (PRD-UC02, P1) **MVP** after T01
+- [x] `T08` Adopted sandbox payments and captures (PAY-UC01, P1) **MVP** after T01
+- [x] `T09` Adopted public payment links (PAY-UC02, P1) **MVP** after T08
+- [x] `T10` Adopted recurring debits (PAY-UC03, P2) after T01
+- [x] `T11` Adopted card tokenization (PAY-UC04, P1) **MVP** after T01
+- [x] `T12` Adopted wallet ledger (WAL-UC01, P1) **MVP** after T01
+- [x] `T13` Adopted scheduled wallet payments (WAL-UC02, P2) after T12
+- [x] `T14` Adopted settlement saga (SET-UC01, P1) **MVP** after T12
+- [x] `T15` Adopted anticipation simulation (SET-UC02, P2) after T14
+- [x] `T16` Adopted reconciliation reports (SET-UC03, P1) **MVP** after T14
+- [x] `T17` Introduce builders for proposals and contracts (setup, -) after T16
+- [x] `T18` Introduce acquirer factory and fee strategies (setup, -) after T17
+- [x] `T19` Queue transaction and full-refund commands (PAY-UC05, P2) after T18
+- [x] `T20` Introduce settlement pipeline template methods (setup, -) after T18
+- [x] `T21` Document GoF architecture decisions (setup, -) after T19, T20
+- [x] `T22` Adopted edge routing and authentication (EDG-UC01, P1) **MVP** after T01
+- [x] `T23` Adopted edge platform health (EDG-UC02, P2) after T22
+- [x] `T24` Adopted tenant realtime fan-out (EDG-UC03, P2) after T22
+- [x] `T25` Adopted public edge checkout (EDG-UC04, P3) after T22
+- [x] `T26` Adopted password and MFA login (IAM-UC01, P1) **MVP** after T01
+- [x] `T27` Adopted user and session administration (IAM-UC02, P1) **MVP** after T26
+- [x] `T28` Adopted user invites (IAM-UC03, P1) **MVP** after T27
+- [x] `T29` Adopted authorization tokens and grants (IAM-UC04, P1) **MVP** after T26
+- [x] `T30` Adopted providers and partners (TEN-UC01, P1) **MVP** after T01
+- [x] `T31` Adopted tenant person directory (TEN-UC02, P1) **MVP** after T30
+- [x] `T32` Adopted person relationships (TEN-UC03, P2) after T31
+- [x] `T33` Adopted equipment assets (EQP-UC01, P1) **MVP** after T01
+- [x] `T34` Adopted payment terminals (EQP-UC02, P2) after T33
+- [x] `T35` Adopted benefit points ledger (BEN-UC01, P1) **MVP** after T01
+- [x] `T36` Adopted benefit plans and offers (BEN-UC02, P2) after T35
+- [x] `T37` Adopted offer consent records (BEN-UC03, P1) **MVP** after T35
+- [x] `T38` Adopted sandbox notification dispatch (NTF-UC01, P1) **MVP** after T01
+- [x] `T39` Adopted event-driven notifications (NTF-UC02, P2) after T38
+- [x] `T40` Adopted immutable audit consumer (AUD-UC01, P1) **MVP** after T01
+- [x] `T41` Adopted versioned white-label settings (WHL-UC01, P1) **MVP** after T01
+- [x] `T42` Adopted provider reference catalogs (WHL-UC02, P2) after T41
+- [x] `T43` Adopted maintenance windows (WHL-UC03, P2) after T41
+- [x] `T44` Introduce explicit payment state objects (setup, -) after T19
+- [x] `T45` Compose charge command validation chain (setup, -) after T44
+- [x] `T46` Introduce settlement collaborator mediator (setup, -) [parallel] after T20
+- [x] `T47` Compose resilient HTTP decorators (setup, -) [parallel] after T01
+- [x] `T48` Document second-wave GoF decisions (setup, -) after T45, T46, T47
+- [x] `T49` Build parallel API-driven load generator CLI (setup, -)
+- [x] `T50` Validate load generator against the running stack and document usage (setup, -) after T49
+
+## Changelog (features)
+- `001-gof-restructure` [done] Introduce GoF Builder, Factory, Strategy, Command and Template Method structures while adding queued full sandbox refunds. (adds: PAY-R15a, PAY-R15b, PAY-R15c; changes: PAY-R03, PAY-R04)
+- `002-gof-second-wave` [done] Introduce State, Chain of Responsibility, Mediator and Decorator structural seams while explicitly rejecting forced use of the remaining GoF patterns. (changes: PAY-R03, PAY-R15a)
+- `003-load-seed` [done] Add an API-driven parallel load generator CLI (cmd/loadseed) for chaos/load testing; no business behavior changes, tooling only. (adds: EDG-R09)
+
+---
+Gate status: OK

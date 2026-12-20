@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -42,6 +43,7 @@ func itoa(v uint64) string {
 	return string(b[i:])
 }
 
+// AUD-R02: stream plus sequence deduplicates redelivery while different streams remain distinct.
 func TestRecordEventDedup(t *testing.T) {
 	svc := NewService(newFakeStore())
 	ctx := context.Background()
@@ -62,6 +64,7 @@ func TestRecordEventDedup(t *testing.T) {
 	}
 }
 
+// AUD-R01: stream, subject and positive sequence are mandatory.
 func TestRecordEventValidation(t *testing.T) {
 	svc := NewService(newFakeStore())
 	ctx := context.Background()
@@ -75,6 +78,17 @@ func TestRecordEventValidation(t *testing.T) {
 	} {
 		if err := svc.RecordEvent(ctx, "p", c.stream, c.subject, c.seq, "{}"); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%+v: accepted", c)
+		}
+	}
+}
+
+func TestAuditStoreIsAppendOnly(t *testing.T) {
+	// AUD-R03: the driven port exposes append/read only; no update, delete or outbound publish operation exists.
+	typ := reflect.TypeOf((*Store)(nil)).Elem()
+	for i := 0; i < typ.NumMethod(); i++ {
+		name := typ.Method(i).Name
+		if name == "Update" || name == "Delete" || name == "Publish" {
+			t.Fatalf("audit store exposes mutable/outbound method %s", name)
 		}
 	}
 }

@@ -49,6 +49,7 @@ func run() error {
 			if nc, js, err := platform.ConnectNATS(ctx, url, "settlement-service"); err == nil {
 				defer nc.Close()
 				health.AddCheck("nats", platform.NATSCheck(nc))
+				// SET-R04: settlement saga events require the provisioned settlement stream.
 				if err := platform.EnsureStream(ctx, js, "settlement"); err != nil {
 					log.Warn("stream provisioning failed", "err", err)
 				}

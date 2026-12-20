@@ -1,0 +1,97 @@
+domain: products
+prefix: PRD
+summary: Deterministic sandbox quotes and lifecycle of insurance, capitalization and credit contracts.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- state-machine
+- value-object
+- builder
+- strategy
+entities:
+  Quote:
+  - kind
+  - amount_cents
+  - fee_bps
+  - premium_cents
+  - currency
+  - reference
+  - sandbox
+  Contract:
+  - id
+  - provider_id
+  - kind
+  - person_id
+  - external_ref
+  - status
+  - premium_cents
+  - created_at
+states:
+  Contract: quoted -> active | cancelled
+permissions:
+  backoffice_operator:
+  - quote_product
+  - create_contract
+  - cancel_contract
+  - read_contracts
+  partner_user:
+  - quote_product
+  - read_contracts
+rules:
+  PRD-R01: Product kind must be insurance, capitalization or credit; any other kind is invalid.
+  PRD-R02: A quote requires amount_cents > 0 and calculates premium_cents as amount_cents times the deterministic kind fee_bps
+    divided by 10000 in BRL.
+  PRD-R03: Sandbox quote references are deterministic for the same kind, person and amount, and every quote is marked sandbox=true.
+  PRD-R04: Contract issuance requires amount_cents > 0 and a non-empty quote reference, and derives a deterministic sandbox
+    issue reference.
+  PRD-R05: Contract creation requires provider_id and a valid kind, rejects negative premium_cents, and starts the contract
+    as quoted.
+  PRD-R06: When person_id is present on a contract, the person must exist in the same provider tenant through person-service.
+  PRD-R07: Only quoted or active contracts can transition to cancelled; cancelled or unknown contracts cannot transition again.
+use_cases:
+  PRD-UC01:
+    priority: P1
+    story: Operator quotes a financial product deterministically
+    rules:
+    - PRD-R01
+    - PRD-R02
+    - PRD-R03
+    acceptance:
+    - Given a credit amount of 10000 cents, when the operator quotes it, then fee_bps is 500 and premium_cents is 500
+    - Given the same quote input twice, when quotes are requested, then both references are identical
+    - Given an unsupported product kind, when a quote is requested, then it is rejected
+  PRD-UC02:
+    priority: P1
+    story: Operator creates and cancels a product contract
+    rules:
+    - PRD-R04
+    - PRD-R05
+    - PRD-R06
+    - PRD-R07
+    acceptance:
+    - Given an existing person in the tenant, when the operator creates an insurance contract, then it starts as quoted
+    - Given an unknown person in the tenant, when contract creation is attempted, then it returns not found
+    - Given a quoted contract, when the operator cancels it, then its status becomes cancelled
+edge_cases:
+- Negative premium in contract creation -> PRD-R05
+- Issue reference missing from quote -> PRD-R04
+- Cancel an already cancelled contract -> PRD-R07
+pattern_details:
+  builder:
+    roles:
+      builder: ContractBuilder
+      director: Service
+      product: Contract
+    evidence:
+    - services/products-service/internal/domain/contract_builder.go
+    note: contract construction validates kind, tenant and premium before persistence
+  strategy:
+    roles:
+      context: ProductsService
+      strategy: ProductFeeStrategy
+      impls:
+      - StaticProductFeeStrategy
+    evidence:
+    - services/products-service/internal/domain/fees.go
+    note: kind-specific quote fees are selected behind one calculation interface

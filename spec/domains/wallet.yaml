@@ -1,0 +1,43 @@
+domain: wallet
+prefix: WAL
+summary: Tenant wallet accounts, immutable ledger postings and user-scheduled payments.
+patterns: [ports-and-adapters, repository, outbox, value-object]
+entities:
+  Account: [id, provider_id, person_id, partner_id, kind, currency, created_at]
+  LedgerEntry: [id, provider_id, account_id, direction, amount_cents, reference, payment_id, created_at]
+  ScheduledPayment: [id, provider_id, account_id, beneficiary, amount_cents, scheduled_for, status, created_by, created_at]
+states:
+  ScheduledPayment: "scheduled -> paid | cancelled"
+permissions:
+  backoffice_operator: [create_account, post_entry, schedule_payment, read_wallet]
+  partner_user: [read_wallet, schedule_payment]
+  service_account: [post_internal_entry, read_internal_balance]
+rules:
+  WAL-R01: Wallet account creation requires provider_id, defaults kind to settlement and currency to BRL.
+  WAL-R02: Balance reads outside the owning provider tenant return not found, making cross-tenant reads indistinguishable from missing accounts.
+  WAL-R03: Ledger posting accepts only credit or debit direction and amount_cents > 0.
+  WAL-R04: A debit posting is rejected when it would drive the account balance negative.
+  WAL-R05: Ledger entries are append-only postings; balance is derived as credits minus debits and entries are never updated in place.
+  WAL-R06: A ledger posting with a non-empty payment_id is unique per provider, so settlement retries cannot double-credit the account.
+  WAL-R07: Scheduled payment creation requires provider_id, non-empty beneficiary, amount_cents > 0, scheduled_for and an account owned by the same tenant.
+  WAL-R08: A scheduled payment starts in scheduled status.
+use_cases:
+  WAL-UC01:
+    priority: P1
+    story: Operator posts balanced ledger entries to a wallet account
+    rules: [WAL-R01, WAL-R02, WAL-R03, WAL-R04, WAL-R05, WAL-R06]
+    acceptance:
+      - "Given a settlement account, when a credit of 1000 cents is posted, then the derived balance increases by 1000"
+      - "Given insufficient balance, when a debit is posted, then it is rejected and no ledger entry is created"
+      - "Given the same payment_id posting retried by settlement, when it is posted again, then the unique constraint prevents a duplicate credit"
+  WAL-UC02:
+    priority: P2
+    story: User schedules a future payment from their tenant wallet
+    rules: [WAL-R07, WAL-R08]
+    acceptance:
+      - "Given an account in the same tenant, when the user schedules a payment, then it starts as scheduled"
+      - "Given an account in another tenant, when scheduling is attempted, then the result is not found"
+edge_cases:
+  - "Debit larger than current balance -> WAL-R04"
+  - "Cross-tenant balance lookup -> WAL-R02"
+  - "Settlement retry after ambiguous timeout -> WAL-R06"

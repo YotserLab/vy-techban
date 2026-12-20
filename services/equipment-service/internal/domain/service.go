@@ -90,6 +90,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
+// EQP-R01: asset creation normalizes kind, requires serial, starts in stock and enforces tenant serial uniqueness.
 func (s *Service) CreateAsset(ctx context.Context, providerID, partnerID, kind, serial, model string) (*Asset, error) {
 	kind, serial = strings.ToLower(strings.TrimSpace(kind)), strings.TrimSpace(serial)
 	if providerID == "" || kind == "" || serial == "" {
@@ -111,6 +112,7 @@ func (s *Service) ListAssets(ctx context.Context, providerID, status string) ([]
 	return s.store.ListAssets(ctx, providerID, status)
 }
 
+// EQP-R02: asset status is limited to the documented lifecycle and stays tenant scoped.
 func (s *Service) SetAssetStatus(ctx context.Context, providerID, id, status, assignedTo string) error {
 	if !assetStatuses[status] {
 		return ErrInvalidInput
@@ -118,6 +120,7 @@ func (s *Service) SetAssetStatus(ctx context.Context, providerID, id, status, as
 	return s.store.SetAssetStatus(ctx, providerID, id, status, assignedTo, nowRFC3339())
 }
 
+// EQP-R03/EQP-R04: terminals require unique labels per tenant and accept only the closed capability catalog.
 func (s *Service) CreateTerminal(ctx context.Context, providerID, partnerID, assetID, label string, capabilities []string) (*Terminal, error) {
 	label = strings.TrimSpace(label)
 	if providerID == "" || label == "" {
@@ -147,6 +150,7 @@ func (s *Service) ListTerminals(ctx context.Context, providerID string) ([]Termi
 	return s.store.ListTerminals(ctx, providerID)
 }
 
+// EQP-R05: terminal reads are tenant scoped.
 func (s *Service) GetTerminal(ctx context.Context, providerID, id string) (*Terminal, error) {
 	return s.store.GetTerminal(ctx, providerID, id)
 }

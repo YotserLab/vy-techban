@@ -76,7 +76,7 @@ func (s *Store) ListContracts(ctx context.Context, providerID, kind string) ([]d
 	return out, rows.Err()
 }
 
-// CancelContract transitions quoted|active → cancelled atomically.
+// PRD-R07: CancelContract transitions quoted|active → cancelled atomically.
 func (s *Store) CancelContract(ctx context.Context, providerID, id string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

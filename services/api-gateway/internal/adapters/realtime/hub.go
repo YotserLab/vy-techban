@@ -47,6 +47,7 @@ func (h *Hub) Start(ctx context.Context, nc *nats.Conn) error {
 	return nil
 }
 
+// EDG-R07: realtime fan-out forwards only same-tenant events and drops slow-client messages instead of blocking.
 func (h *Hub) broadcast(msg *nats.Msg) {
 	var payload struct {
 		ProviderID string          `json:"providerId"`

@@ -88,6 +88,7 @@ func (f *fakePayments) CreatePayment(ctx context.Context, req PaymentRequest) (P
 	return p, nil
 }
 
+// PAY-R06
 func TestCreateLinkValidation(t *testing.T) {
 	svc := NewService(newFakeStore(), &fakePayments{})
 	ctx := context.Background()
@@ -117,6 +118,7 @@ func TestCreateLinkValidation(t *testing.T) {
 	}
 }
 
+// PAY-R07, PAY-R08
 func TestPayByLinkFlow(t *testing.T) {
 	store := newFakeStore()
 	pay := &fakePayments{pay: PaymentResult{ID: "pay-1"}}
@@ -147,6 +149,7 @@ func TestPayByLinkFlow(t *testing.T) {
 	}
 }
 
+// PAY-R09
 func TestPayByLinkReplayDoesNotConsume(t *testing.T) {
 	store := newFakeStore()
 	pay := &fakePayments{pay: PaymentResult{ID: "pay-1", Replayed: true}}

@@ -1,6 +1,6 @@
 package domain
 
-// Scopes maps a role to the permission scopes it grants.
+// IAM-R12: the role catalog maps each known role to its exact scopes.
 // Ported from the monolith (internal/store Scopes) — the source of truth
 // for the role catalogue remains there until this service ships.
 func Scopes(role string) []string {

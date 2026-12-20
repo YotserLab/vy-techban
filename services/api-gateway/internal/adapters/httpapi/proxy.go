@@ -47,6 +47,7 @@ func NewRouter(upstreamURLs map[string]string, jwtSecret string, log *slog.Logge
 		}
 		p := httputil.NewSingleHostReverseProxy(target)
 		p.Transport = platform.HTTPClient().Transport
+		// EDG-R04: upstream transport failure is surfaced as a bad gateway.
 		p.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
 			platform.RespondError(w, http.StatusBadGateway, "upstream unavailable")
 		}
@@ -68,7 +69,7 @@ func (rt *Router) UpstreamKeys() []string {
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 
-	// Internal routes are never reachable through the gateway.
+	// EDG-R02: internal routes are never reachable through the gateway.
 	if strings.HasPrefix(path, "/internal/") {
 		platform.RespondError(w, http.StatusNotFound, "not found")
 		return
@@ -89,6 +90,7 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// EDG-R04: unrouted paths are not exposed through upstream fallbacks.
 	route, ok := domain.RouteFor(path)
 	if !ok {
 		platform.RespondError(w, http.StatusNotFound, "route not found")
@@ -158,10 +160,7 @@ func (rt *Router) probe(r *http.Request, base string) string {
 	return body.Status
 }
 
-// handlePlatformStatus fans out /readyz probes to every upstream and
-// returns the aggregate view (public endpoint). services keeps the
-// legacy string map; health adds per-service probe latency so clients
-// can distinguish ready-but-slow from ready.
+// EDG-R05: aggregate status probes every upstream readiness endpoint and degrades when any service is not ready.
 func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
 	type result struct {
 		name      string
@@ -221,9 +220,7 @@ func (rt *Router) handlePlatformStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleServiceStatus returns the full health picture of one upstream:
-// liveness + readiness bodies with probe latency. Authenticated, since
-// it exposes internal dependency details.
+// EDG-R06: per-service status is authenticated and includes liveness, readiness, HTTP status and latency.
 func (rt *Router) handleServiceStatus(w http.ResponseWriter, r *http.Request, name string) {
 	if _, err := platform.ParseToken(rt.jwtSecret, bearer(r)); err != nil {
 		platform.RespondError(w, http.StatusUnauthorized, "missing or invalid token")

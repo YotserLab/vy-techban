@@ -1,0 +1,14 @@
+# Change to an existing spec. The domains stay the source of truth (current state);
+# this file records the delta. Removed rule IDs are never reused.
+feature: 003-load-seed
+status: done
+summary: Add an API-driven parallel load generator CLI (cmd/loadseed) for chaos/load testing; no business behavior changes, tooling only.
+adds:
+- EDG-R09
+changes: []
+removes: []
+use_cases:
+- EDG-UC04
+tasks:
+- T49
+- T50

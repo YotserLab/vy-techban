@@ -62,6 +62,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
+// NTF-R01: notification creation trims and requires tenant, channel, recipient and body, then starts pending.
 func (s *Service) CreateNotification(ctx context.Context, providerID, channel, recipient, subject, body string) (*Notification, error) {
 	channel, recipient, body = strings.TrimSpace(channel), strings.TrimSpace(recipient), strings.TrimSpace(body)
 	if providerID == "" || channel == "" || recipient == "" || body == "" {
@@ -78,8 +79,7 @@ func (s *Service) CreateNotification(ctx context.Context, providerID, channel, r
 	return n, nil
 }
 
-// NotifyEvent converts a consumed domain event into a notification.
-// It is the consumer-side use case driven by the NATS adapter.
+// NTF-R02: consumed events create event-channel notifications addressed to the payload tenant.
 func (s *Service) NotifyEvent(ctx context.Context, providerID, event, payload string) (*Notification, error) {
 	if providerID == "" {
 		return nil, ErrInvalidInput
@@ -92,8 +92,7 @@ func (s *Service) ListNotifications(ctx context.Context, providerID string) ([]N
 	return s.store.ListNotifications(ctx, providerID)
 }
 
-// DispatchPending is the sandbox dispatcher: every pending notification
-// of the tenant is marked sent (no real channel is used).
+// NTF-R04: sandbox dispatch marks only pending notifications of the tenant as sent without external calls.
 func (s *Service) DispatchPending(ctx context.Context, providerID string) (int64, error) {
 	if providerID == "" {
 		return 0, ErrInvalidInput

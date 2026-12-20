@@ -1,0 +1,73 @@
+domain: equipment
+prefix: EQP
+summary: Tenant-scoped physical assets and payment terminal registration.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+entities:
+  Asset:
+  - id
+  - provider_id
+  - partner_id
+  - kind
+  - serial
+  - model
+  - status
+  - assigned_to
+  - created_at
+  - updated_at
+  Terminal:
+  - id
+  - provider_id
+  - partner_id
+  - asset_id
+  - label
+  - capabilities
+  - status
+  - created_at
+states: 'na: status values are validated as a closed set, but the adopted implementation does not enforce transition
+  ordering'
+permissions:
+  backoffice_operator:
+  - manage_assets
+  - manage_terminals
+  - read_equipment
+  partner_user:
+  - read_equipment
+rules:
+  EQP-R01: Asset creation requires provider, non-empty lowercase kind and non-empty serial, starts in stock and
+    enforces serial uniqueness per provider.
+  EQP-R02: Asset status accepts only stock, assigned, active, returned or retired and update remains tenant scoped.
+  EQP-R03: Terminal creation requires provider and non-empty trimmed label, starts registered and enforces label
+    uniqueness per provider.
+  EQP-R04: Terminal capabilities accept only card, contactless, pix or qr, and an empty capability list defaults
+    to card.
+  EQP-R05: Terminal reads are tenant scoped and a terminal from another tenant is not found.
+use_cases:
+  EQP-UC01:
+    priority: P1
+    story: Operator registers and assigns physical payment equipment
+    rules:
+    - EQP-R01
+    - EQP-R02
+    acceptance:
+    - Given a new serial, when an asset is created, then it starts in stock
+    - Given the same serial in the tenant, when creation is retried, then it conflicts
+    - Given an unsupported status, when asset status is changed, then it is invalid
+  EQP-UC02:
+    priority: P2
+    story: Operator registers a payment terminal
+    rules:
+    - EQP-R03
+    - EQP-R04
+    - EQP-R05
+    acceptance:
+    - Given card and pix capabilities, when a terminal is created, then it starts registered
+    - Given no capabilities, when a terminal is created, then capabilities default to card
+    - Given a terminal in another tenant, when it is read, then it is not found
+edge_cases:
+- Duplicate serial in same provider -> EQP-R01
+- Unknown asset status -> EQP-R02
+- Empty terminal capability list -> EQP-R04
+- Cross-tenant terminal read -> EQP-R05

@@ -1,0 +1,134 @@
+domain: commercial
+prefix: COM
+summary: Commercial network, proposal workflow, versioned tariffs and CRM funnel for a provider tenant.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- state-machine
+- builder
+entities:
+  Representative:
+  - id
+  - provider_id
+  - partner_id
+  - user_id
+  - name
+  - code
+  - status
+  - created_at
+  Proposal:
+  - id
+  - provider_id
+  - partner_id
+  - person_id
+  - title
+  - amount_cents
+  - status
+  - reason
+  - created_by
+  - decided_by
+  - decided_at
+  - created_at
+  - updated_at
+  Tariff:
+  - id
+  - provider_id
+  - partner_id
+  - name
+  - level
+  - percent_bps
+  - fixed_cents
+  - version
+  - active
+  - created_at
+  Lead:
+  - id
+  - provider_id
+  - partner_id
+  - name
+  - region
+  - stage
+  - owner_id
+  - notes
+  - created_at
+  - updated_at
+states:
+  Proposal: draft -> submitted -> approved | rejected | cancelled
+  Lead: prospect -> contacted -> proposal -> negotiation -> won | lost
+permissions:
+  backoffice_operator:
+  - create_representative
+  - create_proposal
+  - decide_proposal
+  - manage_tariffs
+  - manage_leads
+  - read_commercial
+  partner_user:
+  - create_proposal
+  - read_commercial
+rules:
+  COM-R01: Representative creation requires provider_id plus non-empty trimmed name and code; the representative starts active.
+  COM-R02: Representative code is unique per provider; a duplicate is rejected as a conflict.
+  COM-R03: Proposal creation requires provider_id and a non-empty trimmed title; the proposal starts submitted.
+  COM-R04: A proposal decision may move submitted to approved, rejected or cancelled, and draft only to cancelled; every other
+    transition is invalid.
+  COM-R05: A proposal decision is applied by one tenant-scoped conditional update, so a repeated or concurrent losing decision
+    cannot overwrite the first decision.
+  COM-R06: Tariff creation requires provider_id, non-empty name, level >= 0, percent_bps between 0 and 10000, fixed_cents
+    >= 0; version defaults to 1 and active starts true.
+  COM-R07: The tuple provider_id, tariff name, level and version is unique; a duplicate is rejected as a conflict.
+  COM-R08: Lead creation requires provider_id and non-empty trimmed name; the lead starts in prospect.
+  COM-R09: A lead stage change accepts only prospect, contacted, proposal, negotiation, won or lost.
+use_cases:
+  COM-UC01:
+    priority: P1
+    story: Backoffice operator creates a commercial proposal and decides it
+    rules:
+    - COM-R03
+    - COM-R04
+    - COM-R05
+    acceptance:
+    - Given a provider tenant, when the operator creates a proposal with a title, then it is stored as submitted
+    - Given a submitted proposal, when an approver approves it, then its status becomes approved with actor and timestamp
+    - Given an approved proposal, when another decision is attempted, then it is rejected as an invalid transition
+  COM-UC02:
+    priority: P2
+    story: Backoffice operator configures versioned multilevel tariffs
+    rules:
+    - COM-R06
+    - COM-R07
+    acceptance:
+    - Given valid tariff fields, when the operator saves the tariff, then it becomes active at version 1 by default
+    - Given an existing tariff name level and version, when the same tuple is saved again, then a conflict is returned
+  COM-UC03:
+    priority: P2
+    story: Operator tracks a lead through the CRM funnel
+    rules:
+    - COM-R08
+    - COM-R09
+    acceptance:
+    - Given a lead name, when the operator creates the lead, then it starts in prospect
+    - Given a lead, when the operator sets an unknown stage, then the change is rejected
+  COM-UC04:
+    priority: P3
+    story: Operator registers a sales representative
+    rules:
+    - COM-R01
+    - COM-R02
+    acceptance:
+    - Given a unique code in the tenant, when the operator creates the representative, then it starts active
+    - Given a duplicated code in the same tenant, when creation is retried, then a conflict is returned
+edge_cases:
+- Two approvers decide the same proposal concurrently -> COM-R05
+- Decision names an unsupported target status -> COM-R04
+- Tariff percent above 10000 basis points -> COM-R06
+pattern_details:
+  builder:
+    roles:
+      builder: ProposalBuilder
+      director: Service
+      product: Proposal
+    evidence:
+    - services/commercial-service/internal/domain/proposal_builder.go
+    note: proposal invariants are enforced before the aggregate reaches persistence

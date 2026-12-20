@@ -63,7 +63,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 	return map[string]string{"db": "up"}, nil
 }
 
-// MintToken resolves the role into scopes and signs a JWT.
+// IAM-R11/IAM-R12: minting requires a known role and non-empty identity, then embeds catalog scopes.
 func (s *Service) MintToken(_ context.Context, in MintInput) (*MintResult, error) {
 	if !KnownRole(in.Role) {
 		return nil, ErrUnknownRole
@@ -98,7 +98,7 @@ func (s *Service) ScopesForRole(_ context.Context, role string) ([]string, error
 	return Scopes(role), nil
 }
 
-// CreateGrant authorizes userID to read accountID (white-label wallet scoping).
+// IAM-R13: account grants require tenant, user and account identifiers.
 func (s *Service) CreateGrant(ctx context.Context, providerID, userID, accountID string) (*Grant, error) {
 	if providerID == "" || userID == "" || accountID == "" {
 		return nil, ErrInvalidInput
@@ -116,7 +116,7 @@ func (s *Service) RevokeGrant(ctx context.Context, providerID, id string) error 
 	return s.store.RevokeGrant(ctx, providerID, id)
 }
 
-// CheckGrant answers the hot-path question asked by wallet-service.
+// IAM-R13: grant checks are always scoped to the same tenant.
 func (s *Service) CheckGrant(ctx context.Context, providerID, userID, accountID string) (bool, error) {
 	if providerID == "" || userID == "" || accountID == "" {
 		return false, ErrInvalidInput

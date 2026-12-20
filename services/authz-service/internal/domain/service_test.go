@@ -18,6 +18,7 @@ func mintInput() MintInput {
 	}
 }
 
+// IAM-R11/IAM-R12: known roles mint signed tokens carrying identity and resolved scopes.
 func TestMintTokenClaimsRoundTrip(t *testing.T) {
 	svc := NewService(nil, jwtSecret, time.Hour)
 	res, err := svc.MintToken(context.Background(), mintInput())
@@ -37,6 +38,7 @@ func TestMintTokenClaimsRoundTrip(t *testing.T) {
 	}
 }
 
+// IAM-R12: unknown roles are not mintable.
 func TestMintTokenRejectsUnknownRole(t *testing.T) {
 	svc := NewService(nil, jwtSecret, time.Hour)
 	in := mintInput()
@@ -46,11 +48,51 @@ func TestMintTokenRejectsUnknownRole(t *testing.T) {
 	}
 }
 
+// IAM-R11: user, tenant and session identity are mandatory.
 func TestMintTokenRejectsEmptyIdentity(t *testing.T) {
 	svc := NewService(nil, jwtSecret, time.Hour)
 	in := mintInput()
 	in.ProviderID = ""
 	if _, err := svc.MintToken(context.Background(), in); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected ErrInvalidInput, got %v", err)
+	}
+}
+
+type fakeGrantStore struct {
+	grants map[string]bool
+}
+
+func (f *fakeGrantStore) Ping(context.Context) error { return nil }
+func (f *fakeGrantStore) CreateGrant(_ context.Context, providerID, userID, accountID string) (*Grant, error) {
+	key := providerID + ":" + userID + ":" + accountID
+	f.grants[key] = true
+	return &Grant{ID: "g1", ProviderID: providerID, UserID: userID, AccountID: accountID}, nil
+}
+func (f *fakeGrantStore) ListGrants(context.Context, string, string) ([]Grant, error) {
+	return nil, nil
+}
+func (f *fakeGrantStore) RevokeGrant(context.Context, string, string) error { return nil }
+func (f *fakeGrantStore) HasGrant(_ context.Context, providerID, userID, accountID string) (bool, error) {
+	return f.grants[providerID+":"+userID+":"+accountID], nil
+}
+
+func TestAccountGrantsAreTenantScoped(t *testing.T) {
+	store := &fakeGrantStore{grants: map[string]bool{}}
+	svc := NewService(store, jwtSecret, time.Hour)
+	ctx := context.Background()
+	// IAM-R13: grant tuples are explicit and checks never cross tenant boundaries.
+	if _, err := svc.CreateGrant(ctx, "p1", "u1", "acc1"); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := svc.CheckGrant(ctx, "p1", "u1", "acc1")
+	if err != nil || !ok {
+		t.Fatalf("same-tenant grant check ok=%v err=%v", ok, err)
+	}
+	ok, err = svc.CheckGrant(ctx, "p2", "u1", "acc1")
+	if err != nil || ok {
+		t.Fatalf("cross-tenant grant check ok=%v err=%v", ok, err)
+	}
+	if _, err := svc.CreateGrant(ctx, "", "u1", "acc1"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("empty tenant grant: %v", err)
 	}
 }

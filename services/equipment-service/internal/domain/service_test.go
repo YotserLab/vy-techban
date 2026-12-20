@@ -79,6 +79,7 @@ func (f *fakeStore) GetTerminal(_ context.Context, providerID, id string) (*Term
 	return t, nil
 }
 
+// EQP-R01/EQP-R02: assets start in stock, reject duplicate serials and enforce the closed lifecycle.
 func TestAssetLifecycle(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -104,6 +105,7 @@ func TestAssetLifecycle(t *testing.T) {
 	}
 }
 
+// EQP-R03/EQP-R04: terminals start registered with validated/defaulted capabilities and unique labels.
 func TestTerminalValidation(t *testing.T) {
 	s := NewService(newFakeStore())
 	ctx := context.Background()
@@ -125,5 +127,21 @@ func TestTerminalValidation(t *testing.T) {
 	}
 	if _, err := s.CreateTerminal(ctx, "prv1", "", "", "Caixa 1", nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("dup label: want ErrConflict, got %v", err)
+	}
+}
+
+func TestTerminalReadIsTenantScoped(t *testing.T) {
+	s := NewService(newFakeStore())
+	ctx := context.Background()
+	term, err := s.CreateTerminal(ctx, "prv1", "", "", "Caixa 1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// EQP-R05: a terminal existing in another tenant is not found.
+	if _, err := s.GetTerminal(ctx, "prv2", term.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant terminal read: want ErrNotFound, got %v", err)
+	}
+	if got, err := s.GetTerminal(ctx, "prv1", term.ID); err != nil || got.ID != term.ID {
+		t.Fatalf("same-tenant read: got=%+v err=%v", got, err)
 	}
 }

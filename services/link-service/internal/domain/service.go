@@ -100,13 +100,16 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 // be a future RFC3339 timestamp; maxUses > 0 when present.
 func (s *Service) CreateLink(ctx context.Context, providerID, partnerID, kind string,
 	amountCents int64, currency, description string, maxUses *int64, expiresAt string) (*PaymentLink, error) {
+	// PAY-R06
 	if providerID == "" || !linkKinds[kind] || amountCents <= 0 {
 		return nil, ErrInvalidInput
 	}
+	// PAY-R06
 	if maxUses != nil && *maxUses <= 0 {
 		return nil, ErrInvalidInput
 	}
 	if expiresAt != "" {
+		// PAY-R06
 		t, err := time.Parse(time.RFC3339, expiresAt)
 		if err != nil || !t.After(time.Now().UTC()) {
 			return nil, ErrInvalidInput
@@ -138,6 +141,7 @@ func (s *Service) RevokeLink(ctx context.Context, providerID, id string) error {
 // PreviewLink resolves the token for the public checkout page — same
 // guard as paying (unknown/expired → not found) but without consuming
 // a use or creating a payment.
+// PAY-R07
 func (s *Service) PreviewLink(ctx context.Context, token string) (*PaymentLink, error) {
 	return s.store.ResolveLink(ctx, token, nowRFC3339())
 }
@@ -147,6 +151,7 @@ func (s *Service) PreviewLink(ctx context.Context, token string) (*PaymentLink, 
 // sandbox payment in charge-service, then consume a use and bind the
 // charge — replayed idempotent payments do not consume uses.
 func (s *Service) PayByLink(ctx context.Context, token, personID, method, externalID, idemKey string) (*PaymentLink, *PaymentResult, error) {
+	// PAY-R08
 	l, err := s.store.ResolveLink(ctx, token, nowRFC3339())
 	if err != nil {
 		return nil, nil, err
@@ -159,6 +164,7 @@ func (s *Service) PayByLink(ctx context.Context, token, personID, method, extern
 	if err != nil {
 		return nil, nil, err
 	}
+	// PAY-R09
 	if p.Replayed {
 		exists, err := s.store.ChargeExists(ctx, l.ID, p.ID)
 		if err != nil {

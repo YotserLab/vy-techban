@@ -54,7 +54,7 @@ func Routes() []Route {
 	}
 }
 
-// RouteFor resolves the upstream for a request path (longest match).
+// EDG-R01: longest configured API prefix selects exactly one upstream.
 func RouteFor(path string) (Route, bool) {
 	var best Route
 	found := false
@@ -66,9 +66,7 @@ func RouteFor(path string) (Route, bool) {
 	return best, found
 }
 
-// PublicAllowed reports whether (method, path) is reachable without a
-// JWT. Keep this list minimal: login, invite resolution/acceptance, and
-// the aggregate platform status.
+// EDG-R03: only login, invite resolve/accept, public payment-link APIs and aggregate status bypass JWT authentication.
 func PublicAllowed(method, path string) bool {
 	switch {
 	case method == "POST" && path == "/api/v1/auth/login":

@@ -2,7 +2,7 @@ package domain
 
 import "golang.org/x/crypto/bcrypt"
 
-// HashPassword hashes a plaintext password with bcrypt (default cost).
+// IAM-R04: passwords are persisted only as bcrypt hashes.
 func HashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

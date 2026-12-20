@@ -60,6 +60,7 @@ func (s *Service) Status(ctx context.Context) (map[string]string, error) {
 }
 
 func (s *Service) CreateRecurringDebit(ctx context.Context, providerID, personID, planID string, amountCents int64, dayOfMonth int) (*RecurringDebit, error) {
+	// PAY-R10
 	if providerID == "" || personID == "" || amountCents <= 0 || dayOfMonth < 1 || dayOfMonth > 28 {
 		return nil, ErrInvalidInput
 	}

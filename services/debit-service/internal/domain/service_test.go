@@ -17,6 +17,7 @@ func (f *fakeStore) ListRecurringDebits(ctx context.Context, providerID, personI
 	return f.debits, nil
 }
 
+// PAY-R10
 func TestRecurringDebitRules(t *testing.T) {
 	svc := NewService(&fakeStore{})
 	ctx := context.Background()

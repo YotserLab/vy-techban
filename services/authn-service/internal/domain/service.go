@@ -161,6 +161,7 @@ func (s *Service) Login(ctx context.Context, providerSlug, email, password, mfaC
 	if err != nil {
 		return nil, ErrUnauthorized
 	}
+	// IAM-R01: login fails closed unless the tenant user is active and the bcrypt password matches.
 	u, err := s.store.GetUserByEmail(ctx, providerID, email)
 	if err != nil || u.Status != "active" || !CheckPassword(u.PasswordHash, password) {
 		return nil, ErrUnauthorized
@@ -169,6 +170,7 @@ func (s *Service) Login(ctx context.Context, providerSlug, email, password, mfaC
 		if mfaCode == "" {
 			return &LoginResult{MFARequired: true}, nil
 		}
+		// IAM-R03: enabled MFA rejects a wrong TOTP before session creation.
 		if !VerifyTOTP(secret, mfaCode) {
 			return nil, ErrInvalidTOTP
 		}
@@ -177,6 +179,7 @@ func (s *Service) Login(ctx context.Context, providerSlug, email, password, mfaC
 	if err != nil {
 		return nil, err
 	}
+	// IAM-R02: successful login creates a 12-hour session before minting tenant-scoped token identity.
 	if err := s.store.CreateSession(ctx, u.ID, sid, time.Now().UTC().Add(sessionTTL)); err != nil {
 		return nil, err
 	}
@@ -190,6 +193,7 @@ func (s *Service) Login(ctx context.Context, providerSlug, email, password, mfaC
 	return &LoginResult{Token: token, User: u}, nil
 }
 
+// IAM-R05: logout deletes only the presented session.
 func (s *Service) Logout(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return nil
@@ -207,8 +211,7 @@ func (s *Service) GetUser(ctx context.Context, id string) (*User, error) {
 	return s.store.GetUser(ctx, id)
 }
 
-// CreateUser registers a user; only system_admin actors may create
-// further system_admin accounts (monolith rule).
+// IAM-R06: user creation requires tenant identity and reserves system_admin creation to system_admin actors.
 func (s *Service) CreateUser(ctx context.Context, actorRole, providerID, partnerID, email, name, password, role string) (*User, error) {
 	if role == "system_admin" && actorRole != "system_admin" {
 		return nil, ErrForbidden
@@ -245,6 +248,7 @@ func (s *Service) ListUsers(ctx context.Context, providerID, q string) ([]User, 
 	return s.store.ListUsers(ctx, providerID, q)
 }
 
+// IAM-R07: only active or blocked are valid user statuses.
 func (s *Service) SetUserStatus(ctx context.Context, providerID, id, status string) error {
 	if status != "active" && status != "blocked" {
 		return ErrInvalidInput
@@ -252,6 +256,7 @@ func (s *Service) SetUserStatus(ctx context.Context, providerID, id, status stri
 	return s.store.SetUserStatus(ctx, providerID, id, status)
 }
 
+// IAM-R05: user revocation deletes every session of that user in the tenant.
 func (s *Service) RevokeUserSessions(ctx context.Context, providerID, userID string) error {
 	return s.store.DeleteSessionsByUser(ctx, providerID, userID)
 }
@@ -274,6 +279,7 @@ func (s *Service) ConfirmMFA(ctx context.Context, userID, code string) error {
 	if err != nil {
 		return ErrNotFound
 	}
+	// IAM-R04: MFA confirmation uses the same RFC 6238 verification window.
 	if !VerifyTOTP(secret, code) {
 		return ErrInvalidTOTP
 	}
@@ -282,6 +288,7 @@ func (s *Service) ConfirmMFA(ctx context.Context, userID, code string) error {
 
 // ---- invites ----
 
+// IAM-R08: invites conflict with existing users/pending invites and expire after seven days.
 func (s *Service) CreateInvite(ctx context.Context, providerID, email, role, createdBy string) (*Invite, error) {
 	if _, err := s.store.GetUserByEmail(ctx, providerID, email); err == nil {
 		return nil, ErrConflict // email already a user
@@ -322,7 +329,7 @@ func (s *Service) ResolveInvite(ctx context.Context, token string) (*Invite, err
 	return in, nil
 }
 
-// AcceptInvite creates the user and consumes the token atomically.
+// IAM-R10: invite acceptance atomically consumes the token and creates the active bcrypt user.
 func (s *Service) AcceptInvite(ctx context.Context, token, name, password string) (*User, error) {
 	in, err := s.storeInviteByToken(ctx, token)
 	if err != nil {
@@ -346,6 +353,7 @@ func (s *Service) AcceptInvite(ctx context.Context, token, name, password string
 	return u, nil
 }
 
+// IAM-R09: only pending unexpired invites are usable; expired pending invites are lazily expired.
 func (s *Service) storeInviteByToken(ctx context.Context, token string) (*Invite, error) {
 	in, err := s.store.GetInviteByToken(ctx, token)
 	if err != nil {

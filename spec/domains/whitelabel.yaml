@@ -1,0 +1,107 @@
+domain: whitelabel
+prefix: WHL
+summary: Versioned tenant branding/settings, provider reference catalogs and maintenance windows.
+patterns:
+- ports-and-adapters
+- repository
+- outbox
+- state-machine
+entities:
+  Setting:
+  - id
+  - owner_kind
+  - owner_id
+  - key
+  - value
+  - version
+  - updated_by
+  - created_at
+  - updated_at
+  Ref:
+  - id
+  - provider_id
+  - kind
+  - code
+  - name
+  - meta
+  - active
+  - created_at
+  MaintenanceWindow:
+  - id
+  - provider_id
+  - title
+  - starts_at
+  - ends_at
+  - status
+  - created_at
+  SettingHistory:
+  - id
+  - setting_id
+  - owner_kind
+  - owner_id
+  - key
+  - value
+  - version
+  - changed_by
+  - created_at
+states:
+  Ref: active <-> inactive
+  MaintenanceWindow: scheduled | active -> closed
+permissions:
+  backoffice_operator:
+  - manage_settings
+  - manage_refs
+  - manage_maintenance
+  - read_whitelabel
+  partner_user:
+  - read_whitelabel
+rules:
+  WHL-R01: Setting owner kind must be provider or partner, owner id is required, key must belong to the closed catalog
+    and value is limited to 4000 characters.
+  WHL-R02: Every setting upsert increments the current version and atomically updates the current row while appending
+    the same version to setting history.
+  WHL-R03: Reference creation requires provider, supported kind, non-empty code and name, starts active and enforces
+    code uniqueness per provider and kind.
+  WHL-R04: Reference kinds are limited to brand, arrangement, bank, acquirer and mcc; listing with any other kind
+    is invalid.
+  WHL-R05: Reference update may change only name and active flag within the caller tenant.
+  WHL-R06: Maintenance window creation requires tenant, non-empty title and RFC3339 start before end, and starts
+    scheduled.
+  WHL-R07: Closing a maintenance window is tenant scoped and moves it to closed without deleting its history.
+use_cases:
+  WHL-UC01:
+    priority: P1
+    story: Operator versions tenant branding configuration
+    rules:
+    - WHL-R01
+    - WHL-R02
+    acceptance:
+    - Given a valid brand key, when it is upserted twice, then versions increment and both history rows exist
+    - Given an unknown setting key, when upsert is attempted, then it is invalid
+    - Given a value over 4000 characters, when upsert is attempted, then it is invalid
+  WHL-UC02:
+    priority: P2
+    story: Operator manages tenant reference catalogs
+    rules:
+    - WHL-R03
+    - WHL-R04
+    - WHL-R05
+    acceptance:
+    - Given a new bank code, when a reference is created, then it starts active
+    - Given the same kind and code in the provider, when creation is repeated, then it conflicts
+    - Given an unsupported reference kind, when listing is requested, then it is invalid
+  WHL-UC03:
+    priority: P2
+    story: Operator schedules and closes maintenance windows
+    rules:
+    - WHL-R06
+    - WHL-R07
+    acceptance:
+    - Given end after start, when a window is created, then it starts scheduled
+    - Given end before start, when creation is attempted, then it is invalid
+    - Given a window in another tenant, when closing is attempted, then it is not found
+edge_cases:
+- Repeated brand update -> WHL-R02
+- Unsupported setting key -> WHL-R01
+- Duplicate catalog code -> WHL-R03
+- Invalid maintenance interval -> WHL-R06
