@@ -256,6 +256,9 @@ func writeErr(w http.ResponseWriter, err error) bool {
 		platform.RespondError(w, http.StatusConflict, "already exists")
 	case errors.Is(err, domain.ErrUnauthorized), errors.Is(err, domain.ErrInvalidTOTP):
 		platform.RespondError(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, domain.ErrTooManyAttempts):
+		w.Header().Set("Retry-After", "60")
+		platform.RespondError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 	case errors.Is(err, domain.ErrForbidden):
 		platform.RespondError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, domain.ErrInviteInvalid):
