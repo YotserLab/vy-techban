@@ -832,3 +832,12 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   apenas context.Canceled do caller é neutro. NewResilientClientWith injetável.
 - Pendente: rebuild+reload para o fix chegar ao cluster (pods atuais ainda
   rodam código anterior; restart de pod limpa o wedge por ser estado em memória).
+
+## 2026-12-22 (9) — Prova de fogo: breaker wedge fix validado no cluster
+
+- Reproduzido o cenário exato do incidente: provider-service scale 0 por 60s →
+  breaker do authn abre corretamente ("provider: upstream circuit open" no
+  readyz, degradado enquanto dependência morta — comportamento certo).
+- Provider restaurado → authn recupera AUTONOMAMENTE em ~6s (probe half-open
+  fecha o circuito), zero restart de pod, restarts=0. Antes do fix: 26+min
+  degradado até restart manual. Ciclo chaos→fix→prova fechado.
