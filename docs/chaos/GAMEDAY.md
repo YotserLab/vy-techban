@@ -18,9 +18,16 @@
 >
 > As seções 1–4 mantêm o desenho original; a telemetria detalhada nelas é
 > projetada. A medição real acima substitui os vereditos provisórios.
-> Pendente de medição: 503 controlado por rota (EXP-1), métrica
-> `vyms_upstream_circuit_open` (EXP-2 — via `curl ${GATEWAY}/metrics`,
-> distroless não tem wget para kubectl exec), EXP-6 sob `make load` real.
+> **Rodada 2 (2026-12-22 tarde) — achado crítico:**
+> authn ficou 26+min degradado após os experimentos: probe half-open do
+> circuit breaker encalhava em erro neutro (deadline de 2s do health check)
+> e o circuito nunca mais fechava — falha transitória virava permanente.
+> Corrigido com TDD (`AbortProbe` + deadline conta como falha) — ver LOGWORK.
+> EXP-6 medido sob carga real: 0 falhas na partição, backlog 1500→0 em 15s
+> após o fix do relay. EXP-7/9/11: sinais positivos fracos (sem poison-loop,
+> authz down com blast radius contido) — instrumentação fina pendente.
+> EXP-8: probe de gateway mede o alvo errado (gateway não depende do
+> postgres) — redesign pendente para probes de serviços de domínio.
 
 ---
 

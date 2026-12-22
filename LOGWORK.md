@@ -816,3 +816,19 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   e reconexão dos relays; o teto novo é 1000 eventos/250ms por serviço. O ponto
   de produção: backlog deixa de ser crescente sob carga sustentada.
 - Branch atual: lab/ep05-login-rate-limit — os 7 commits da sessão estão nela.
+
+## 2026-12-22 (8) — Achado de chaos crítico: circuit breaker wedge (corrigido)
+
+- Exp9/rollouts deixaram authn-service 0/1 por 26+min. Causa raiz provada via
+  readyz: "provider: upstream circuit open" permanente com provider saudável.
+- Bug: probe half-open que falhava com erro neutro (context deadline — o ctx
+  do health check é 2s, upstream lento no recovery) não registrava Success nem
+  Failure (retriable() excluía deadlines) — flag probing ficava true para
+  sempre e o circuito nunca mais sondava: falha transitória virava degradação
+  permanente até restart manual. Exatamente a classe de bug que chaos existe
+  para achar — amplificação de blast radius pelo próprio mecanismo de defesa.
+- Fix (TDD, 3 testes de regressão): Breaker.AbortProbe libera probes neutros;
+  context.DeadlineExceeded passa a contar como falha (upstream lento = doente);
+  apenas context.Canceled do caller é neutro. NewResilientClientWith injetável.
+- Pendente: rebuild+reload para o fix chegar ao cluster (pods atuais ainda
+  rodam código anterior; restart de pod limpa o wedge por ser estado em memória).
