@@ -675,3 +675,98 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   `IdentityAgent=/tmp/ssh-*/agent.*` do keychain (chave `devbox@pm`).
 - Imagens Docker remotas ainda rodam toolchain/deps antigas — rebuild
   pendente para alinhar runtime com o go.mod novo.
+
+## 2026-12-16 — Loadseed: gerador de carga/chaos escalonável (feature 003)
+
+- Correção prévia: demo-seed.sh não recuperava IDs de contas no re-run (409), gerando 404 em entries/scheduled-payments; corrigido com fallback ao GET de contas. Verificado: 0 falhas.
+- Spec: EDG-R09 + EDG-UC04 (tráfego de chaos só via API do gateway com idempotency key única), decisão D20, feature 003 done, T49-T50.
+- `cmd/loadseed` (TDD): CLI Go paralela, modos sync/queued, capture-ratio com distribuição exata, métricas p50/p95/p99, `make load TOTAL= WORKERS=`.
+- Medidas no hardware local: sync ~1.900 pay/s (p99 41ms), queued ~8.300 cmd/s.
+- Descoberta de chaos #1: outbox relay drena 100 eventos/tick de 2s (~50/s por serviço) — ingestão a ~1.900/s cresce backlog ~1.850/s; 1M de pagamentos implica horas de drenagem. Documentado em docs/LOADTESTING.md.
+- Gates: check --plan OK, finish FINISHED, trace completo, validate-code 17/17 (100%), lint e testes verdes.
+
+## 2026-12-22 — Build dev: builder único + cache compartilhado (ADR-012)
+
+- Causa da sobrecarga no `make dev`: 18 builds paralelos recompilavam pkg/ 18 vezes; contexto sem .dockerignore arrastava bin/ e web/.
+- Novo deploy/Dockerfile: builder stage único compila todos os serviços com uma invocação `go build ./services/...` + cache mounts (go-build e module cache). Stage final só copia /out/${SERVICE}.
+- Makefile services pré-aquece com build serial do api-gateway; os 17 paralelos seguintes batem no layer cache (só stage final).
+- Medido: build frio completo ~25s; make services end-to-end ~23s; rebuild incremental ~12s. Stack sobe saudável (24/24, readyz 200).
+- Extra: `make down` passou a usar `-t 2` (down de dev rápido; investigação da causa raiz do shutdown lento em andamento separadamente).
+
+## 2026-12-22 — kind+podman: cluster local provisionado
+
+- kind v0.32.0 em ~/.local/bin com KIND_EXPERIMENTAL_PROVIDER=podman; cluster vy-techban criado.
+- Porta 18080 ocupada pelo vy-browser_mcp (host) — kind passou a mapear gateway em 18088 (scripts/k8s-cluster.sh).
+- Imagens: podman qualifica tags com localhost/ — manifests ajustados para localhost/vyms/<svc>:0.1.0; carga via image-archive (kind load docker-image falha com podman rootless).
+- Estado: 19/24 pods Running; jaeger crasha igual ao compose (inotify quota do usuário é compartilhada com nodes rootless); postgres/nats puxando imagens no primeiro apply.
+- Investigação shutdown lento (subagente): CAUSA RAIZ confirmada — flush OTEL sem deadline (context.Background) em todos os 18 mains; dump SIGQUIT mostrou main preso em batchSpanProcessor.Shutdown após RunHTTP retornar. Plano TDD em pkg/platform (otel.go + http.go) pronto para próxima feature spec'd.
+
+## 2026-12-22 — Graceful shutdown bounded (feature 004, T51-T52)
+
+- Causa raiz (investigação): flush OTEL sem deadline bloqueava exit após RunHTTP retornar — SIGKILL no compose down.
+- Fix central em pkg/platform: boundedShutdown com OTEL_SHUTDOWN_TIMEOUT (default 2s) embrulha tp.Shutdown; RunHTTP com HTTP_SHUTDOWN_TIMEOUT (default 3s) em vez de 10s hardcoded. TDD: otel_test.go + http_test.go.
+- Gap pré-existente sanado: IAM-R14 (login throttle) implementado mas não linkado — associado a T26.
+- kind+podman: cluster vy-techban funcional, 19/24 pods; gateway k8s em 18088; jaeger crasha por inotify (cota do usuário compartilhada com nodes rootless).
+
+## 2026-12-22 — kind+podman operacional; fix graceful-shutdown implementado
+
+- Cluster kind `vy-techban` no ar com podman rootless: 27/27 pods Running, gateway k8s responde 200 em http://localhost:18088 (NodePort 30080→18088; 18080 é do vy-browser_mcp).
+- Incompatibilidade durável: podman 6.x mudou `.Labels` de mapa para slice no `ps --format`, o que quebra `kind get clusters` (kind v0.32.0). Workaround aplicado em scripts/k8s-cluster.sh: detectar o cluster via `podman container inspect vy-techban-control-plane` em vez de `kind get clusters`. Reavaliar quando sair kind compatível com podman 6.
+- `kind load docker-image` não funciona com podman rootless — usar `podman save` + `kind load image-archive` (um tar com todas as imagens).
+- Manifests k8s usam imagens `localhost/vyms/<svc>:0.1.0` retaguadas de `localhost/deploy_<svc>:latest`.
+- Feature 004-graceful-shutdown FINISHED (52/52 tasks, 111 regras): EDG-R10 bounded shutdown; `pkg/platform/otel.go` OTEL_SHUTDOWN_TIMEOUT default 2s; `pkg/platform/http.go` HTTP_SHUTDOWN_TIMEOUT default 3s (era 10s). IAM-R14 linkado a T26.
+- Pendente validação: `make dev && make down` com binários rebuildados — SIGKILL warnings devem rarear (na última rodada ainda apareceram em alguns serviços: investigar se o flush OTLP consome os 2s inteiros quando o collector já morreu).
+- Pendências documentadas: drain de consumidores JetStream; timeout de cliente no proxy do gateway.
+
+## 2026-12-22 (2) — Chaos Mesh inviável no rootless; runner kubectl-nativo
+
+- **Decisão durável**: Chaos Mesh não funciona em kind+podman rootless. chaos-daemon
+  monta /lib/modules com flags que user-namespace bloqueia (operation not permitted,
+  definitivo); controller-manager não estabiliza (informers não sincronizam) e o
+  webhook fica connection-refused. Não é configurável — é restrição de kernel.
+  Manifests deploy/k8s/chaos/exp*.yaml continuam válidos para clusters com privilégio.
+- scripts/run-chaos.sh reescrito em modo kubectl-nativo testando as mesmas hipóteses:
+  pod-kill via kubectl delete (equivalente exato), NetworkDelay/partição adaptados
+  para scale 0/1 de authn/nats/postgres (falha de conexão exercita os mesmos caminhos
+  de timeout/retry/circuit breaker). Exp1 validado ao vivo: gateway 200 durante todo
+  o kill+restart do person-service.
+- Fixes menores: GATEWAY_URL do runner era 18080 (vy-browser_mcp! probes mediam o
+  servidor errado — origem do 401 espúrio); 00-install.sh passa a testar helm de
+  verdade e usa `-r containerd` (--local containerd era uso incorreto do instalador).
+- k8s-down derruba o namespace inteiro; k8s-up restaura rápido (imagens cached no node).
+
+## 2026-12-22 (3) — CRÍTICO: archive multi-imagem corrompia o k8s inteiro
+
+- Descoberta grave: `podman save img1..img18 -o unico.tar` + `kind load image-archive`
+  fazia todas as 18 tags apontarem para o mesmo digest no containerd do node —
+  TODO pod no k8s rodava o binário do api-gateway (prova: charge-service logava
+  service=api-gateway, bancos sem tabelas porque gateway não roda migrations).
+  As validações k8s anteriores (27/27 Running, exp1-4 do chaos) mediam um sistema
+  fictício e foram descartadas. O compose nunca foi afetado (usa imagens direto do
+  podman); imagens fonte verificadas corretas com podman run.
+- Correção em scripts/k8s-cluster.sh: um archive por imagem, tmpdir fresco por
+  iteração — loop com tar compartilhado também falhava silenciosamente.
+- Segundo erro operacional meu: `xargs kubectl rollout restart` com nomes sem o
+  prefixo `deploy/` falha em silêncio — forma correta: `kubectl rollout restart deployment`.
+- Estado verificado real pela primeira vez: 26/26 pods 1/1 Running com binários
+  corretos, 5 tabelas no banco charge, migrations executando no boot.
+- Pendente: re-rodar make chaos valendo de verdade; implementar EXP-5..10 da série 2
+  (GAMEDAY.md já estendido com hipóteses/injeções kubectl-nativas); consertar probe
+  do exp4 (wget não existe em distroless — usar coluna READY do kubectl).
+
+## 2026-12-22 (4) — GAMEDAY revisado + Série 2/3 implementadas no runner
+
+- GAMEDAY.md revisado para honestidade técnica: vereditos dos EXP 1-4 rebaixados
+  para "A REVALIDAR" (medições anteriores vieram do cluster corrompido), banner de
+  status no topo, comandos apontando para run-chaos.sh, conclusão reescrita.
+- Adicionado framework de execução: steady-state em números, critérios de aborto,
+  protocolo rodar-2x (idle + sob carga), campos TTD/TTR/blast-radius, matriz de
+  cobertura serviço×falha.
+- Série 2 (EXP-5..10) e Série 3 (EXP-11..17) desenhadas no doc e implementadas em
+  scripts/run-chaos.sh: morte do gateway, outbox com drenagem medida, kill de
+  consumidor + nats-box, failover do postgres com probes contínuos, authz down,
+  envenenamento de mensagem, idempotência sob kill (best-effort com skip se sem
+  seed), OOM por patch de limit, deploy sob falha, rotação de secret, degradação
+  sustentada. EXP-10 e EXP-16 ficam como skip/fundido — documentado no script.
+- Pendente: rodar a suíte completa na stack corrigida e preencher telemetria real;
+  exp4 probe ainda usa wget (inexistente em distroless) — trocar pela coluna READY.

@@ -133,6 +133,22 @@ e `docs/ARCHITECTURE.md`.
   `GIT_SSH_COMMAND='ssh -i ~/.ssh/id_ed25519_devbox -o IdentitiesOnly=yes'`
   (`core.sshCommand` aponta para socket de agent do root inexistente).
 
+## Estado — infra/dev (2026-12-22)
+
+- **Build dev otimizado (ADR-012):** builder stage único compartilhado + cache
+  mounts + `.dockerignore`; `make services` ~23s end-to-end, rebuild incremental ~12s.
+- **Feature 004-graceful-shutdown FINISHED** (EDG-R10): shutdown de telemetria
+  com deadline (OTEL_SHUTDOWN_TIMEOUT=2s) e drain HTTP bounded (HTTP_SHUTDOWN_TIMEOUT=3s)
+  em `pkg/platform` — corrige a causa raiz dos SIGKILLs no `make down` (flush OTLP
+  sem deadline com collector morto). Validação live pendente com binários rebuildados.
+- **Kubernetes (kind+podman rootless) operacional:** cluster `vy-techban`,
+  27/27 pods Running, gateway em http://localhost:18088 (`make k8s-up`).
+  Gotchas em LOGWORK: podman 6 quebra `kind get clusters` (detecção via
+  `podman container inspect`), `kind load` só via image-archive, porta 18080
+  é do vy-browser_mcp.
+- **Nada commitado nesta sessão** — working tree acumula ADR-012, k8s e 004;
+  commit/PR é prioridade antes de continuar.
+
 ## Próximo passo sugerido
 
 1. **Testes de Contrato (Contract Testing):** OpenAPI spec gerada ou
