@@ -32,11 +32,15 @@ lint:
 infra:
 	$(COMPOSE) -f deploy/compose.yaml up -d postgres nats otel-collector prometheus grafana jaeger
 
+# O builder stage do Dockerfile é compartilhado por todos os serviços.
+# Pre-aquecemos com UM build serial: os demais builds paralelos do compose
+# só correm o stage final (cópia do binário) porque o cache já está quente.
 services:
+	$(COMPOSE) -f deploy/compose.yaml build api-gateway
 	$(COMPOSE) -f deploy/compose.yaml up -d --build
 
 down:
-	$(COMPOSE) -f deploy/compose.yaml down
+	$(COMPOSE) -f deploy/compose.yaml down -t 2
 
 # Sobe o ambiente de desenvolvimento completo em containers (infra + servicos,
 # sem seed). Use `make demo` para subir com o tenant demo populado.

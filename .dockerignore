@@ -1,0 +1,11 @@
+# Contexto de build das imagens de serviço: só go.mod/go.sum, pkg/ e
+# services/ são copiados pelo Dockerfile. O resto é peso morto transmitido
+# a cada build (bin/ tem centenas de MB de binários locais).
+.git
+bin
+web
+deploy
+docs
+spec
+scripts
+*.md
