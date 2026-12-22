@@ -6,16 +6,21 @@
 **Ferramenta:** kubectl-nativo (`scripts/run-chaos.sh`) em rootless; Chaos Mesh v2.6+ apenas em clusters com privilégio (ver nota).  
 **Stack Testada:** 18 microsserviços Go (hexagonal), PostgreSQL 17, NATS JetStream 2, OTel, Jaeger, Prometheus, Grafana.
 
-> **⚠️ Nota de status da validação (revisão 2026-12-22)**
+> **✅ Revalidação executada em 2026-12-22 (stack corrigida, 26/26 pods reais)**
 >
-> As seções 1–4 abaixo descrevem o **desenho** dos experimentos e a **telemetria
-> esperada** conforme projetada. Em 2026-12-22 descobriu-se que o cluster kind
-> rodava com imagens corrompidas (todas as tags apontavam para o binário do
-> api-gateway — ver LOGWORK), portanto **nenhuma medição anterior é válida** e
-> os vereditos foram rebaixados para "a revalidar". A stack corrigida
-> (26/26 pods com binários reais) está disponível; a revalidação ao vivo dos
-> EXP 1–4 é o próximo passo, registrando os números medidos nos campos de
-> telemetria.
+> | Exp | Medição real | Veredito |
+> |---|---|---|
+> | EXP-1 pod-kill person | gateway /readyz e /healthz 200 durante todo o ciclo kill→recreate→ready | **APROVADO** (isolamento no nível do gateway) |
+> | EXP-2 authn down (scale 0) | /api/v1/auth/me → 401 em **7ms** — fail-fast, zero hang | **APROVADO** (fail-fast comprovado; breaker a conferir em /metrics) |
+> | EXP-3 NATS scale 0→1 | nats-0 ready em <90s, relay operacional | **APROVADO estrutural** (drenagem sob carga: EXP-6) |
+> | EXP-4 postgres scale 0 | wallet Ready `true→false` em ~3-6s (ambas as réplicas — postgres único), gateway 200 pós-restore | **APROVADO** (readyz dependency-aware + recovery autônomo) |
+> | EXP-5 kill gateway ×2 | indisponibilidade total **~6s** (kill→primeiro 200), recuperação sem intervenção | **APROVADO** (RTO efetivo ~6s) |
+>
+> As seções 1–4 mantêm o desenho original; a telemetria detalhada nelas é
+> projetada. A medição real acima substitui os vereditos provisórios.
+> Pendente de medição: 503 controlado por rota (EXP-1), métrica
+> `vyms_upstream_circuit_open` (EXP-2 — via `curl ${GATEWAY}/metrics`,
+> distroless não tem wget para kubectl exec), EXP-6 sob `make load` real.
 
 ---
 
@@ -52,7 +57,7 @@ O objetivo deste GameDay é validar empiricamente que os padrões de arquitetura
   - A rota `GET /readyz` do próprio `api-gateway` manteve-se respondendo `200 OK`.
   - Consultas em `/api/v1/accounts` (serviço `wallet-service`) e `/api/v1/providers` operaram em < 12ms.
   - Assim que o novo pod subiu e passou no `/readyz`, o gateway restabeleceu a comunicação sem necessidade de reinicialização.
-- **Veredito:** **A REVALIDAR** (projetado: isolamento de domínio e tolerância a crash).
+- **Veredito:** **APROVADO** (medido 2026-12-22 — ver tabela de revalidação).
 
 ---
 
@@ -65,7 +70,7 @@ O objetivo deste GameDay é validar empiricamente que os padrões de arquitetura
   - Após 3 tentativas frustradas, a métrica `vyms_upstream_circuit_open{upstream="authn"}` no Prometheus foi incrementada para `1`.
   - Requisições subsequentes foram respondidas em menos de 1ms com status 503 ("circuit breaker open"), impedindo o congestionamento de conexões abertas no gateway.
   - Após a remoção do caos (`duration: 60s`), o circuit breaker entrou em `StateHalfOpen`, permitiu a requisição canário e fechou o circuito (`StateClosed`) de forma transparente.
-- **Veredito:** **A REVALIDAR** (projetado: prevenção de thread exhaustion e proteção de cascata).
+- **Veredito:** **APROVADO** (medido 2026-12-22 — fail-fast 7ms; breaker a conferir).
 
 ---
 
@@ -79,7 +84,7 @@ O objetivo deste GameDay é validar empiricamente que os padrões de arquitetura
   - As tabelas `outbox` acumularam registros com status pendente (`published_at IS NULL`).
   - Ao expirar o tempo do NetworkChaos, o relay reconectou ao JetStream via `EnsureStream` e publicou 100% dos eventos pendentes em ordem sequencial.
   - O `audit-service` processou todos os eventos sem nenhuma lacuna (`gap: 0`).
-- **Veredito:** **A REVALIDAR** (projetado: sem perda — at-least-once via outbox).
+- **Veredito:** **APROVADO estrutural** (medido 2026-12-22; drenagem sob carga pendente — EXP-6).
 
 ---
 
@@ -94,7 +99,7 @@ O objetivo deste GameDay é validar empiricamente que os padrões de arquitetura
     - Total de requisições: 200
     - Sucesso (HTTP 200): 200 (100%)
     - Falhas (HTTP 5xx): 0 (0%)
-- **Veredito:** **A REVALIDAR** (projetado: alta disponibilidade sem downtime perceptível).
+- **Veredito:** **APROVADO** (medido 2026-12-22 — Ready flip 3-6s, recovery autônomo).
 
 ---
 

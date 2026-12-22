@@ -74,7 +74,7 @@ run_exp2() {
   echo ">> Restaurando authn-service..."
   kubectl -n "$NS" scale deploy/authn-service --replicas=1
   wait_ready authn-service
-  echo ">> Exp 2 concluído — circuit breaker: kubectl -n $NS exec deploy/api-gateway -- wget -qO- localhost:8080/metrics 2>/dev/null | grep circuit"
+  echo ">> Exp 2 concluído — breaker: curl -s ${GATEWAY_URL}/metrics | grep circuit (distroless não tem wget para exec)"
 }
 
 run_exp3() {
@@ -111,11 +111,13 @@ run_exp4() {
   echo ">> Escalando postgres para 0..."
   kubectl -n "$NS" scale statefulset/postgres --replicas=0
   sleep 8
-  echo ">> Readiness de serviço de domínio durante a falha (deve flipar):"
-  pod=$(kubectl -n "$NS" get pod -l app.kubernetes.io/name=wallet-service -o name 2>/dev/null | head -1)
-  [ -z "$pod" ] && pod=$(kubectl -n "$NS" get pod -l app=wallet-service -o name | head -1)
-  code=$(kubectl -n "$NS" exec "${pod#pod/}" -- wget -qO- --server-response "http://localhost:$(kubectl -n "$NS" get deploy wallet-service -o jsonpath='{.spec.template.spec.containers[0].ports[0].containerPort}')/readyz" 2>&1 | grep -o 'HTTP/1.1 [0-9]*' | awk '{print $2}' || echo "exec-falhou")
-  echo "   [probe] wallet-service /readyz -> ${code:-sem-resposta} (esperado 503/erro — dependency-aware)"
+  echo ">> Readiness de serviço de domínio durante a falha (deve flipar para NotReady):"
+  for i in 1 2 3; do
+    ready=$(kubectl -n "$NS" get pods -l app.kubernetes.io/name=wallet-service \
+            -o jsonpath='{range .items[*]}{.status.containerStatuses[0].ready}{" "}{end}' 2>/dev/null)
+    echo "   [probe t+$((i*3))s] wallet-service Ready: ${ready:-?} (esperado false — readyz dependency-aware)"
+    sleep 3
+  done
   echo ">> Restaurando postgres..."
   kubectl -n "$NS" scale statefulset/postgres --replicas=1
   kubectl -n "$NS" wait pod/postgres-0 --for=condition=ready --timeout=120s 2>/dev/null && echo "   [k8s] postgres-0 pronto"

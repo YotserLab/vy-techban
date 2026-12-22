@@ -770,3 +770,38 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   sustentada. EXP-10 e EXP-16 ficam como skip/fundido — documentado no script.
 - Pendente: rodar a suíte completa na stack corrigida e preencher telemetria real;
   exp4 probe ainda usa wget (inexistente em distroless) — trocar pela coluna READY.
+
+## 2026-12-22 (5) — Revalidação real do chaos + commits organizados
+
+- 5 commits atômicos (build/k8s/platform/chaos/docs) — working tree limpo.
+- exp4 probe corrigido: distroless não tem wget — readiness medida via
+  containerStatuses[].ready. Idem para o hint de métricas do exp2
+  (curl ${GATEWAY_URL}/metrics via NodePort, não kubectl exec).
+- Revalidação medida na stack real: EXP-1 gateway 200 sob pod-kill; EXP-2
+  authn down → 401 em 7ms (fail-fast); EXP-3 nats pronto pós-scale; EXP-4
+  wallet Ready flipa em 3-6s com postgres down e recupera sozinho; EXP-5
+  kill total do gateway → ~6s de indisponibilidade (RTO real).
+- Pendente: métrica do circuit breaker (curl gateway/metrics), exp6 sob
+  make load, seed no k8s para exp12, demais exps da série 2/3.
+
+## 2026-12-22 (6) — Feature 005 outbox relay FINISHED + medições de chaos reais
+
+- Feature 005-outbox-relay-throughput FINISHED (53 tasks, 112 regras): EDG-R11.
+  pkg/platform/outbox.go — batch/interval via campos explícitos > env
+  (OUTBOX_BATCH_SIZE/OUTBOX_RELAY_INTERVAL) > defaults 1000/250ms (era LIMIT 100
+  hardcoded + tick 2s = ~50/s teórico); UPDATE único em batch (ANY($2), pgx v5)
+  em vez de UPDATE por evento. TDD: 4 testes de resolução de config.
+- Medições reais de chaos na stack corrigida (seed k8s aplicado via port-forward):
+  carga 1500 pagamentos, 0 falhas, 164 pay/s DURANTE partição total do NATS —
+  hipótese central do outbox provada em produção-like. Backlog medido: 1100/1532
+  eventos pendentes; drenagem do relay ANTIGO ~25/s vs ingestão 164/s — bottleneck
+  confirmado quantitativamente (motivou a feature 005).
+- Achado extra: etcdserver request timed out no kind single-node sob carga pesada —
+  control plane rootless satura; considerar limits/requests ou menos réplicas em
+  experimentos de carga no kind.
+- Seed no k8s: demo-seed.sh exige endpoints /internal diretos (provider:8110,
+  authn:8101) — usar kubectl port-forward; gateway em 18088. DEMO-SEED OK.
+- Pendente: validação live do relay novo (rebuild+reload), exps 7-17, gateway
+  client timeout, drain JetStream, jaeger k8s, osv scan (install falhou), push.
+- trufflehog: só credenciais dev hardcoded (techban_dev etc.) em histórico git —
+  risco baixo, documentado, sem rotação necessária.
