@@ -35,7 +35,7 @@ spec:
     spec:
       containers:
         - name: vault-service
-          image: vyms/vault-service:0.1.0
+          image: localhost/vyms/vault-service:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:

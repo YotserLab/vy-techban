@@ -35,7 +35,7 @@ spec:
     spec:
       containers:
         - name: benefits-service
-          image: vyms/benefits-service:0.1.0
+          image: localhost/vyms/benefits-service:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:

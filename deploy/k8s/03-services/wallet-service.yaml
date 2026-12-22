@@ -35,7 +35,7 @@ spec:
     spec:
       containers:
         - name: wallet-service
-          image: vyms/wallet-service:0.1.0
+          image: localhost/vyms/wallet-service:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:

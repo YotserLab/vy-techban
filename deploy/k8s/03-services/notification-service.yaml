@@ -35,7 +35,7 @@ spec:
     spec:
       containers:
         - name: notification-service
-          image: vyms/notification-service:0.1.0
+          image: localhost/vyms/notification-service:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
