@@ -79,6 +79,18 @@ func (b *Breaker) Failure() {
 	}
 }
 
+// AbortProbe releases a half-open probe that ended without a countable
+// outcome (e.g. a neutral error). Without it the probe flag wedges and
+// the circuit never recovers — a transient outage becomes permanent
+// degradation (found in chaos testing 2026-12: authn stuck 26min+).
+func (b *Breaker) AbortProbe() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.state == breakerHalfOpen {
+		b.state, b.probing = breakerOpen, false
+	}
+}
+
 // State reports the current state ("closed", "open", "half-open").
 func (b *Breaker) State() string {
 	b.mu.Lock()
@@ -125,15 +137,23 @@ type ResilientClient struct {
 // opens after 5 consecutive failures and cools down for 10s.
 func NewResilientClient(upstream string) *ResilientClient {
 	registerResilienceMetrics()
-	breaker := NewBreaker(5, 10*time.Second)
-	base := baseJSONTransport{http: HTTPClient()}
+	return resilientWith(upstream, NewBreaker(5, 10*time.Second), HTTPClient())
+}
+
+// NewResilientClientWith is the injectable variant used in tests:
+// same decorator chain, caller-provided breaker and HTTP client.
+func NewResilientClientWith(upstream string, breaker *Breaker, hc *http.Client) *ResilientClient {
+	registerResilienceMetrics()
+	return resilientWith(upstream, breaker, hc)
+}
+
+func resilientWith(upstream string, breaker *Breaker, hc *http.Client) *ResilientClient {
+	base := baseJSONTransport{http: hc}
 	circuit := CircuitBreakerDecorator{wrapped: base, breaker: breaker}
 	policy := &RetryPolicy{backoff: 100 * time.Millisecond}
-	onceRetry := RetryDecorator{wrapped: circuit, attempts: 1, retryPolicy: policy}
-	retriedRetry := RetryDecorator{wrapped: circuit, attempts: 3, retryPolicy: policy}
 	return &ResilientClient{
-		once:        MetricsDecorator{wrapped: onceRetry, upstream: upstream, breaker: breaker},
-		retried:     MetricsDecorator{wrapped: retriedRetry, upstream: upstream, breaker: breaker},
+		once:        MetricsDecorator{wrapped: RetryDecorator{wrapped: circuit, attempts: 1, retryPolicy: policy}, upstream: upstream, breaker: breaker},
+		retried:     MetricsDecorator{wrapped: RetryDecorator{wrapped: circuit, attempts: 3, retryPolicy: policy}, upstream: upstream, breaker: breaker},
 		retryPolicy: policy,
 		breaker:     breaker,
 		upstream:    upstream,
@@ -160,7 +180,7 @@ func (rc *ResilientClient) DoJSONIdempotent(ctx context.Context, method, url str
 // retriable reports whether the failure is worth another attempt:
 // transport errors, 5xx and 429 are; 4xx and context errors are not.
 func retriable(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.Canceled) {
 		return false
 	}
 	var ue *UpstreamError

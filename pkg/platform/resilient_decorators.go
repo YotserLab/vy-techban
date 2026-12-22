@@ -40,6 +40,8 @@ func (d CircuitBreakerDecorator) DoJSON(ctx context.Context, method, url string,
 	// SET-R04
 	if retriable(err) {
 		d.breaker.Failure()
+	} else {
+		d.breaker.AbortProbe()
 	}
 	return err
 }
