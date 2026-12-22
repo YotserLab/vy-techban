@@ -35,7 +35,7 @@ spec:
     spec:
       containers:
         - name: person-service
-          image: vyms/person-service:0.1.0
+          image: localhost/vyms/person-service:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:

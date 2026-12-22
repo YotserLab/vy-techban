@@ -1,0 +1,10 @@
+# Change to an existing spec. The domains stay the source of truth (current state);
+# this file records the delta. Removed rule IDs are never reused.
+feature: 005-outbox-relay-throughput
+status: done              # draft | approved | done
+summary: Configurable outbox relay throughput - batch size and interval via env with safe defaults sized above measured ingestion, plus single batch UPDATE per tick
+adds: [EDG-R11]            # new rule IDs (already written in domains/)
+changes: []                 # rule IDs whose text changed
+removes: []                 # rule IDs deleted from domains/
+use_cases: [EDG-UC06]      # stories added or changed (e.g. ORD-UC03)
+tasks: [T53]               # tasks in tasks.yaml that implement this feature

@@ -37,7 +37,7 @@ spec:
     spec:
       containers:
         - name: api-gateway
-          image: vyms/api-gateway:0.1.0
+          image: localhost/vyms/api-gateway:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:

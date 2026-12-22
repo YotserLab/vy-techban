@@ -9,10 +9,13 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/yotserlab/vy-techban-ms/pkg/platform"
 	"github.com/yotserlab/vy-techban-ms/services/api-gateway/internal/domain"
@@ -31,6 +34,23 @@ type upstream struct {
 	proxy *httputil.ReverseProxy
 }
 
+// EDG-R12: upstream calls through the proxy are bounded — a hung or slow
+// upstream must not hold gateway goroutines/connections forever. The
+// transport bounds time-to-response-headers; total streaming time stays
+// unbounded by design (SSE/long responses). Config: GATEWAY_UPSTREAM_TIMEOUT.
+func upstreamTimeout() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("GATEWAY_UPSTREAM_TIMEOUT")); err == nil && d > 0 {
+		return d
+	}
+	return 10 * time.Second
+}
+
+func upstreamTransport() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = upstreamTimeout()
+	return otelhttp.NewTransport(t)
+}
+
 // NewRouter builds the edge handler. upstreamURLs maps upstream keys
 // (authn, authz, provider...) to base URLs.
 func NewRouter(upstreamURLs map[string]string, jwtSecret string, log *slog.Logger) *Router {
@@ -46,7 +66,7 @@ func NewRouter(upstreamURLs map[string]string, jwtSecret string, log *slog.Logge
 			continue
 		}
 		p := httputil.NewSingleHostReverseProxy(target)
-		p.Transport = platform.HTTPClient().Transport
+		p.Transport = upstreamTransport()
 		// EDG-R04: upstream transport failure is surfaced as a bad gateway.
 		p.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
 			platform.RespondError(w, http.StatusBadGateway, "upstream unavailable")

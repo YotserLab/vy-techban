@@ -143,3 +143,45 @@ func TestCheckoutHeadersAndSandboxForm(t *testing.T) {
 		t.Fatal("checkout collects PAN-like fields")
 	}
 }
+
+func TestProxyUpstreamResponseHeaderTimeout(t *testing.T) {
+	// EDG-R12: a hung upstream must not hold gateway goroutines forever —
+	// the proxy transport bounds time-to-first-byte of the response.
+	t.Setenv("GATEWAY_UPSTREAM_TIMEOUT", "80ms")
+	hung := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(500 * time.Millisecond) // never sends headers in time
+	}))
+	defer hung.Close()
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rt := NewRouter(map[string]string{"person": hung.URL}, testJWTSecret, log)
+
+	start := time.Now()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/persons", nil)
+	req.Header.Set("Authorization", "Bearer "+testToken(t))
+	rt.ServeHTTP(rec, req)
+	el := time.Since(start)
+
+	if el > 300*time.Millisecond {
+		t.Errorf("hung upstream held the proxy for %v — timeout not enforced", el)
+	}
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", rec.Code)
+	}
+}
+
+func TestUpstreamTimeoutEnvParsing(t *testing.T) {
+	t.Setenv("GATEWAY_UPSTREAM_TIMEOUT", "3s")
+	if d := upstreamTimeout(); d != 3*time.Second {
+		t.Errorf("env = %v, want 3s", d)
+	}
+	t.Setenv("GATEWAY_UPSTREAM_TIMEOUT", "lixo")
+	if d := upstreamTimeout(); d != 10*time.Second {
+		t.Errorf("invalid fallback = %v, want 10s", d)
+	}
+	t.Setenv("GATEWAY_UPSTREAM_TIMEOUT", "")
+	if d := upstreamTimeout(); d != 10*time.Second {
+		t.Errorf("default = %v, want 10s", d)
+	}
+}

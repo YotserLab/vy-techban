@@ -172,3 +172,65 @@ func TestResilienceDecoratorsComposeRetryAndCircuit(t *testing.T) {
 		t.Errorf("open circuit reached transport: calls %d -> %d", before, transport.calls)
 	}
 }
+
+func TestBreakerProbeDeadlineDoesNotWedge(t *testing.T) {
+	// regression: a half-open probe failing with a non-retriable error
+	// (context deadline) left probing=true forever — the circuit never
+	// probed again, turning a transient outage into permanent degradation.
+	b := NewBreaker(1, 20*time.Millisecond)
+	b.Failure() // open
+	time.Sleep(30 * time.Millisecond)
+	if !b.Allow() {
+		t.Fatal("probe should be allowed after cooldown")
+	}
+	// probe fails with a context deadline: must not wedge probing
+	b.AbortProbe()
+	time.Sleep(30 * time.Millisecond)
+	if !b.Allow() {
+		t.Fatal("breaker must probe again after an aborted probe — probing wedged")
+	}
+	b.Success()
+	if b.State() != "closed" {
+		t.Fatalf("state = %s, want closed", b.State())
+	}
+}
+
+func TestRetriableCountsDeadlineExceeded(t *testing.T) {
+	// upstream slowness is a sickness signal: deadline errors must count
+	// toward the breaker (only caller-cancel is neutral).
+	if !retriable(context.DeadlineExceeded) {
+		t.Fatal("context.DeadlineExceeded should be retriable/failure-worthy")
+	}
+	if retriable(context.Canceled) {
+		t.Fatal("context.Canceled should stay neutral (caller went away)")
+	}
+}
+
+func TestCircuitBreakerDecoratorReleasesProbeOnNeutralError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":"nope"}`)
+	}))
+	defer srv.Close()
+
+	breaker := NewBreaker(1, 20*time.Millisecond)
+	client := NewResilientClientWith("test", breaker, srv.Client())
+	ctx := context.Background()
+
+	// open the circuit: force a transport failure against a dead server
+	dead := NewResilientClientWith("test", breaker, &http.Client{Timeout: 100 * time.Millisecond})
+	_ = dead.DoJSON(ctx, http.MethodGet, "http://127.0.0.1:1/x", nil, nil)
+	if breaker.State() != "open" {
+		t.Fatalf("state = %s, want open after transport failure", breaker.State())
+	}
+	time.Sleep(30 * time.Millisecond)
+	// half-open probe gets a 404: non-retriable — probe must be released, not wedged
+	var out map[string]any
+	_ = client.DoJSON(ctx, http.MethodGet, srv.URL+"/x", nil, &out)
+	time.Sleep(5 * time.Millisecond)
+	// next probe must be allowed again (would be wedged before the fix)
+	if breaker.probing {
+		t.Fatal("probing still true after neutral probe error — wedge")
+	}
+}

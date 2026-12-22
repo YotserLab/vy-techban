@@ -93,6 +93,9 @@ rules:
     portal read, viewer only directory read, and unknown roles are not mintable.
   IAM-R13: Account grants require tenant, user and account IDs, are unique by that tuple, and grant checks are always
     scoped to the same tenant.
+  IAM-R14: "Login attempts are throttled per provider and email: after 5 consecutive failures the key is locked for
+    60 seconds, further attempts are rejected with too-many-requests before credential checks, and a successful
+    login clears the counter."
 use_cases:
   IAM-UC01:
     priority: P1
@@ -102,11 +105,14 @@ use_cases:
     - IAM-R02
     - IAM-R03
     - IAM-R04
+    - IAM-R14
     acceptance:
     - Given an active user with a valid bcrypt password, when login succeeds, then a 12-hour session is created
       and a signed token is minted
     - Given MFA enabled and no code, when login is attempted, then only an MFA challenge is returned
     - Given an unknown tenant slug or wrong password, when login is attempted, then the result is unauthorized
+    - Given 5 consecutive failed logins for a key, when another attempt arrives within 60 seconds, then it is
+      rejected as too-many-requests before checking credentials
   IAM-UC02:
     priority: P1
     story: Administrator provisions users and controls sessions
@@ -146,3 +152,4 @@ edge_cases:
 - Duplicate invite for same email -> IAM-R08
 - Expired invite accepted after expiration -> IAM-R09
 - Redundant account grant creation -> IAM-R13
+- Login attempt during an active lockout window -> IAM-R14

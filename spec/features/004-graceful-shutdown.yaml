@@ -1,0 +1,10 @@
+# Change to an existing spec. The domains stay the source of truth (current state);
+# this file records the delta. Removed rule IDs are never reused.
+feature: 004-graceful-shutdown
+status: done              # draft | approved | done
+summary: Bounded graceful shutdown - telemetry flush and HTTP drain get hard deadlines so SIGTERM never hits SIGKILL
+adds: [EDG-R10]            # new rule IDs (already written in domains/)
+changes: []                 # rule IDs whose text changed
+removes: []                 # rule IDs deleted from domains/
+use_cases: [EDG-UC05]      # stories added or changed (e.g. ORD-UC03)
+tasks: [T51, T52]          # tasks in tasks.yaml that implement this feature

@@ -11,13 +11,14 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("not found")
-	ErrConflict      = errors.New("conflict")
-	ErrInvalidInput  = errors.New("invalid input")
-	ErrUnauthorized  = errors.New("invalid credentials")
-	ErrInvalidTOTP   = errors.New("invalid mfa code")
-	ErrForbidden     = errors.New("forbidden")
-	ErrInviteInvalid = errors.New("invite not usable")
+	ErrNotFound        = errors.New("not found")
+	ErrConflict        = errors.New("conflict")
+	ErrInvalidInput    = errors.New("invalid input")
+	ErrUnauthorized    = errors.New("invalid credentials")
+	ErrInvalidTOTP     = errors.New("invalid mfa code")
+	ErrForbidden       = errors.New("forbidden")
+	ErrInviteInvalid   = errors.New("invite not usable")
+	ErrTooManyAttempts = errors.New("too many attempts")
 )
 
 const (
@@ -126,10 +127,11 @@ type Service struct {
 	store     Store
 	providers ProviderDirectory
 	minter    TokenMinter
+	throttle  *loginThrottle
 }
 
 func NewService(store Store, providers ProviderDirectory, minter TokenMinter) *Service {
-	return &Service{store: store, providers: providers, minter: minter}
+	return &Service{store: store, providers: providers, minter: minter, throttle: newLoginThrottle()}
 }
 
 func (s *Service) Status(ctx context.Context) (map[string]string, error) {
@@ -157,13 +159,21 @@ func (s *Service) Login(ctx context.Context, providerSlug, email, password, mfaC
 	if providerSlug == "" || email == "" || password == "" {
 		return nil, ErrInvalidInput
 	}
+	key := providerSlug + "|" + email
+	// IAM-R14: a key inside the lockout window is rejected before any
+	// credential check, so throttled attempts cost no bcrypt or upstream call.
+	if s.throttle.blocked(key) {
+		return nil, ErrTooManyAttempts
+	}
 	providerID, err := s.providers.ResolveSlug(ctx, providerSlug)
 	if err != nil {
+		s.throttle.fail(key)
 		return nil, ErrUnauthorized
 	}
 	// IAM-R01: login fails closed unless the tenant user is active and the bcrypt password matches.
 	u, err := s.store.GetUserByEmail(ctx, providerID, email)
 	if err != nil || u.Status != "active" || !CheckPassword(u.PasswordHash, password) {
+		s.throttle.fail(key)
 		return nil, ErrUnauthorized
 	}
 	if secret, enabled, merr := s.store.GetMFA(ctx, u.ID); merr == nil && enabled {
@@ -172,9 +182,11 @@ func (s *Service) Login(ctx context.Context, providerSlug, email, password, mfaC
 		}
 		// IAM-R03: enabled MFA rejects a wrong TOTP before session creation.
 		if !VerifyTOTP(secret, mfaCode) {
+			s.throttle.fail(key)
 			return nil, ErrInvalidTOTP
 		}
 	}
+	s.throttle.reset(key)
 	sid, err := newToken()
 	if err != nil {
 		return nil, err

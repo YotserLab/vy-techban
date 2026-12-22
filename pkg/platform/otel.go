@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -50,5 +51,24 @@ func InitTracing(ctx context.Context, service, ver string, log *slog.Logger) (fu
 		propagation.TraceContext{},
 		propagation.Baggage{},
 	))
-	return tp.Shutdown, nil
+	return boundedShutdown(tp.Shutdown), nil
+}
+
+// boundedShutdown wraps a shutdown func so telemetry flush never blocks
+// process exit beyond OTEL_SHUTDOWN_TIMEOUT (default 2s), even when the
+// caller passes a deadline-less context (EDG-R10): delivery during
+// shutdown is best-effort by design.
+func boundedShutdown(inner func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		d, err := time.ParseDuration(Env("OTEL_SHUTDOWN_TIMEOUT", "2s"))
+		if err != nil || d <= 0 {
+			d = 2 * time.Second
+		}
+		if _, ok := ctx.Deadline(); !ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, d)
+			defer cancel()
+		}
+		return inner(ctx)
+	}
 }

@@ -1,0 +1,10 @@
+# Change to an existing spec. The domains stay the source of truth (current state);
+# this file records the delta. Removed rule IDs are never reused.
+feature: 006-gateway-upstream-timeout
+status: done              # draft | approved | done
+summary: Bounded upstream timeout - reverse proxy transport bounds time-to-response-headers so hung upstreams never hold gateway resources
+adds: [EDG-R12]            # new rule IDs (already written in domains/)
+changes: []                 # rule IDs whose text changed
+removes: []                 # rule IDs deleted from domains/
+use_cases: [EDG-UC07]      # stories added or changed (e.g. ORD-UC03)
+tasks: [T54]               # tasks in tasks.yaml that implement this feature

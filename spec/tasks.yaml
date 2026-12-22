@@ -413,10 +413,13 @@ T26:
   - IAM-R02
   - IAM-R03
   - IAM-R04
+  - IAM-R14
   depends_on:
   - T01
   files:
   - services/authn-service/internal/domain/service.go
+  - services/authn-service/internal/domain/login_throttle.go
+  - services/authn-service/internal/domain/login_throttle_test.go
   - services/authn-service/internal/domain/password.go
   - services/authn-service/internal/domain/totp.go
   - services/authn-service/internal/domain/service_test.go
@@ -783,3 +786,47 @@ T50:
   - docs/LOADTESTING.md
   - Makefile
   status: done
+T51:
+  title: Bounded telemetry shutdown in pkg/platform (deadline even for context.Background callers)
+  rules:
+  - EDG-R10
+  story: EDG-UC05
+  depends_on:
+  - T50
+  files:
+  - pkg/platform/otel.go
+  - pkg/platform/otel_test.go
+  status: done
+T52:
+  title: Bounded HTTP drain budget in RunHTTP (env-configurable, default below orchestrator grace)
+  rules:
+  - EDG-R10
+  story: EDG-UC05
+  depends_on:
+  - T50
+  files:
+  - pkg/platform/http.go
+  - pkg/platform/http_test.go
+  status: done
+T53:
+  status: done
+  title: Outbox relay throughput configurable (env batch/interval, batch UPDATE, defaults above ingestion)
+  rules:
+  - EDG-R11
+  story: EDG-UC06
+  depends_on:
+  - T51
+  files:
+  - pkg/platform/outbox.go
+  - pkg/platform/outbox_test.go
+T54:
+  status: done
+  title: Bounded upstream timeout on gateway reverse proxy transport
+  rules:
+  - EDG-R12
+  story: EDG-UC07
+  depends_on:
+  - T51
+  files:
+  - services/api-gateway/internal/adapters/httpapi/proxy.go
+  - services/api-gateway/internal/adapters/httpapi/proxy_test.go

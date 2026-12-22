@@ -35,7 +35,7 @@ spec:
     spec:
       containers:
         - name: authn-service
-          image: vyms/authn-service:0.1.0
+          image: localhost/vyms/authn-service:0.1.0
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
