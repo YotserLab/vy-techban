@@ -808,3 +808,14 @@ T52:
   - pkg/platform/http.go
   - pkg/platform/http_test.go
   status: done
+T53:
+  status: done
+  title: Outbox relay throughput configurable (env batch/interval, batch UPDATE, defaults above ingestion)
+  rules:
+  - EDG-R11
+  story: EDG-UC06
+  depends_on:
+  - T51
+  files:
+  - pkg/platform/outbox.go
+  - pkg/platform/outbox_test.go

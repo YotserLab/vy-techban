@@ -60,6 +60,9 @@ rules:
     key per mutation; direct database writes are not a valid chaos input because they bypass the transactional outbox.
   EDG-R10: Service shutdown is bounded — after SIGTERM, HTTP drain, telemetry flush and cleanup complete within
     the orchestrator termination grace; telemetry delivery during shutdown is best-effort and never blocks process exit.
+  EDG-R11: Outbox relay throughput is configurable and sized to exceed peak ingestion — batch size and tick interval
+    resolve from explicit fields, then OUTBOX_BATCH_SIZE/OUTBOX_RELAY_INTERVAL env, then throughput-oriented defaults;
+    the backlog must drain faster than mutations accumulate under sustained load.
 use_cases:
   EDG-UC01:
     priority: P1
@@ -99,6 +102,14 @@ use_cases:
     acceptance:
     - Given the OTLP collector is unreachable, when SIGTERM arrives, then the process exits within the telemetry shutdown budget
     - Given an in-flight slow request, when SIGTERM arrives, then HTTP drain aborts at its own deadline instead of consuming the whole grace
+  EDG-UC06:
+    priority: P2
+    story: Drain outbox backlog faster than peak ingestion
+    rules:
+    - EDG-R11
+    acceptance:
+    - Given a backlog formed during a broker partition, when the broker returns, then the relay drains it at a rate configurable via env and above the sustained ingestion rate
+    - Given invalid or missing env configuration, when the relay starts, then throughput-oriented safe defaults apply
   EDG-UC04:
     priority: P1
     story: Payer opens a public payment-link checkout
