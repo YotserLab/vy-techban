@@ -849,3 +849,17 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   em vez de segurar goroutines. Nota: tempo total de corpo segue sem bound por
   design (streaming); gap documentado do gateway fechado. TDD: 2 testes.
 - vy-spec finish: 54 tasks, 113 regras com código e testes.
+
+## 2026-12-22 (11) — EXP-12 idempotência validado + fixes do runner
+
+- Bugs do runner corrigidos: set -euo pipefail matava a suíte no grep sem match
+  do login (antes do skip gracioso) e nos curls de pagamento (timeout é o
+  resultado esperado durante o kill). Login exige campo provider no body;
+  idempotencyKey é campo do payload, não header — schema real: method,
+  amountCents, currency, externalId, idempotencyKey.
+- EXP-12 executado de verdade: 1a chamada HTTP 201, 2a com mesma chave DURANTE
+  pod-kill do charge-service HTTP 200 (replay), exatamente 1 linha no banco —
+  zero cobrança duplicada sob falha de infraestrutura. O status 200 vs 201 ainda
+  distingue replay de criação — evidência mais forte possível.
+- Nota: cluster recriado pelo usuário (k8s-down/up) — seed precisa ser reaplicado
+  via port-forward após recriação.

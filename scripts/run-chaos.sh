@@ -230,8 +230,8 @@ run_exp12() {
   echo ">> Tentando login para JWT (seed necessário no cluster)..."
   tok=$(curl -s --max-time 8 -X POST "${GATEWAY_URL}/api/v1/auth/login" \
         -H 'Content-Type: application/json' \
-        -d '{"email":"admin@demo.local","password":"Demo1234!"}' 2>/dev/null \
-        | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
+        -d '{"provider":"demo","email":"admin@demo.local","password":"Demo1234!"}' 2>/dev/null \
+        | grep -o '"token":"[^"]*"' | cut -d'"' -f4 || true)
   if [ -z "$tok" ]; then
     echo "   SKIP: login indisponível (seed não aplicado no k8s?)."
     echo "   Manual: obtenha JWT, faça 2x POST /api/v1/payments com a mesma"
@@ -241,12 +241,11 @@ run_exp12() {
   key="chaos-idem-$(date +%s)"
   echo ">> Enviando pagamento com Idempotency-Key=${key}..."
   kubectl -n "$NS" delete pod -l app.kubernetes.io/name=charge-service --wait=false >/dev/null 2>&1 &
+  body="{\"method\":\"pix\",\"amountCents\":100,\"currency\":\"BRL\",\"externalId\":\"${key}\",\"idempotencyKey\":\"${key}\"}"
   r1=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST "${GATEWAY_URL}/api/v1/payments" \
-       -H "Authorization: Bearer ${tok}" -H "Idempotency-Key: ${key}" \
-       -H 'Content-Type: application/json' -d '{"amount":100,"currency":"BRL"}')
+       -H "Authorization: Bearer ${tok}" -H 'Content-Type: application/json' -d "$body" || echo 000)
   r2=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST "${GATEWAY_URL}/api/v1/payments" \
-       -H "Authorization: Bearer ${tok}" -H "Idempotency-Key: ${key}" \
-       -H 'Content-Type: application/json' -d '{"amount":100,"currency":"BRL"}')
+       -H "Authorization: Bearer ${tok}" -H 'Content-Type: application/json' -d "$body" || echo 000)
   echo "   [medida] 1a chamada: HTTP ${r1} | 2a (mesma chave, durante kill): HTTP ${r2}"
   echo "   Verificar no banco: SELECT idempotency_key, count(*) FROM charge.payments"
   echo "   WHERE idempotency_key='${key}' GROUP BY 1 (esperado: 1 linha, count=1)"
