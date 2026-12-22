@@ -63,6 +63,9 @@ rules:
   EDG-R11: Outbox relay throughput is configurable and sized to exceed peak ingestion — batch size and tick interval
     resolve from explicit fields, then OUTBOX_BATCH_SIZE/OUTBOX_RELAY_INTERVAL env, then throughput-oriented defaults;
     the backlog must drain faster than mutations accumulate under sustained load.
+  EDG-R12: Gateway upstream calls are bounded — proxied requests time out waiting for upstream response headers
+    (GATEWAY_UPSTREAM_TIMEOUT env, safe default) so a hung or slow upstream never holds gateway goroutines forever;
+    timeout surfaces as 502.
 use_cases:
   EDG-UC01:
     priority: P1
@@ -110,6 +113,14 @@ use_cases:
     acceptance:
     - Given a backlog formed during a broker partition, when the broker returns, then the relay drains it at a rate configurable via env and above the sustained ingestion rate
     - Given invalid or missing env configuration, when the relay starts, then throughput-oriented safe defaults apply
+  EDG-UC07:
+    priority: P2
+    story: Hung upstream fails fast through the gateway instead of holding resources
+    rules:
+    - EDG-R12
+    acceptance:
+    - Given an upstream that never sends response headers, when a proxied request arrives, then the gateway answers 502 within the configured timeout instead of hanging
+    - Given invalid or missing GATEWAY_UPSTREAM_TIMEOUT, when the gateway starts, then a safe default applies
   EDG-UC04:
     priority: P1
     story: Payer opens a public payment-link checkout

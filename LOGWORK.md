@@ -841,3 +841,11 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
 - Provider restaurado → authn recupera AUTONOMAMENTE em ~6s (probe half-open
   fecha o circuito), zero restart de pod, restarts=0. Antes do fix: 26+min
   degradado até restart manual. Ciclo chaos→fix→prova fechado.
+
+## 2026-12-22 (10) — Feature 006 gateway upstream timeout FINISHED
+
+- EDG-R12: transport do reverse proxy com ResponseHeaderTimeout configurável
+  (GATEWAY_UPSTREAM_TIMEOUT, default 10s) — upstream travado vira 502 rápido
+  em vez de segurar goroutines. Nota: tempo total de corpo segue sem bound por
+  design (streaming); gap documentado do gateway fechado. TDD: 2 testes.
+- vy-spec finish: 54 tasks, 113 regras com código e testes.

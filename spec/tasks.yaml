@@ -819,3 +819,14 @@ T53:
   files:
   - pkg/platform/outbox.go
   - pkg/platform/outbox_test.go
+T54:
+  status: done
+  title: Bounded upstream timeout on gateway reverse proxy transport
+  rules:
+  - EDG-R12
+  story: EDG-UC07
+  depends_on:
+  - T51
+  files:
+  - services/api-gateway/internal/adapters/httpapi/proxy.go
+  - services/api-gateway/internal/adapters/httpapi/proxy_test.go
