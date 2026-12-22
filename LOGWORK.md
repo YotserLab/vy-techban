@@ -805,3 +805,14 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   client timeout, drain JetStream, jaeger k8s, osv scan (install falhou), push.
 - trufflehog: só credenciais dev hardcoded (techban_dev etc.) em histórico git —
   risco baixo, documentado, sem rotação necessária.
+
+## 2026-12-22 (7) — Validação live do relay novo: backlog zera em 15s
+
+- Pipeline completo executado: rebuild 18 imagens → reload kind → rollout →
+  carga 1500 sob partição NATS. Resultado: 0 falhas, throughput 338 pay/s
+  (2× o anterior — menos contenção de backlog), e drenagem 1500→0 em 15s após
+  retorno do broker (relay antigo: ~25/s sustentado, backlog crescia sem bound).
+- Leitura correta da métrica: a média ~100/s inclui janela de scale-up do NATS
+  e reconexão dos relays; o teto novo é 1000 eventos/250ms por serviço. O ponto
+  de produção: backlog deixa de ser crescente sob carga sustentada.
+- Branch atual: lab/ep05-login-rate-limit — os 7 commits da sessão estão nela.
