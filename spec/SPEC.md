@@ -22,21 +22,25 @@
 - `EDG-R07` Realtime WebSocket connections require a valid token and forward only events whose payload providerId matches the connection tenant; slow clients drop messages instead of blocking fan-out.
 - `EDG-R08` The public checkout page is served with no-store caching, uses the payment-link token as its only credential and offers only sandbox payment methods without collecting PAN data.
 - `EDG-R09` Load and chaos test traffic enters exclusively through the gateway public API with a unique idempotency key per mutation; direct database writes are not a valid chaos input because they bypass the transactional outbox.
+- `EDG-R10` Service shutdown is bounded — after SIGTERM, HTTP drain, telemetry flush and cleanup complete within the orchestrator termination grace; telemetry delivery during shutdown is best-effort and never blocks process exit.
 
 **Stories:**
 - `EDG-UC01` [P1] Client reaches domain services through one authenticated edge (EDG-R01, EDG-R02, EDG-R03, EDG-R04)
   - Given a users API path, when it enters the gateway, then the longest prefix selects authn
   - Given an internal path, when it enters the gateway, then it returns not found
   - Given a protected API without a valid JWT, when it enters the gateway, then it is unauthorized
+- `EDG-UC04` [P1] Payer opens a public payment-link checkout (EDG-R08, PAY-R07, PAY-R08)
+  - Given a payment-link token, when the checkout page is served, then it is no-store and uses the token as credential
+  - Given the checkout form, when payment is submitted, then only pix, boleto or card method is sent without PAN fields
 - `EDG-UC02` [P2] Operator observes platform health through the gateway (EDG-R05, EDG-R06)
   - Given one unavailable upstream, when aggregate status is requested, then overall status is degraded
   - Given a valid token, when one service status is requested, then liveness and readiness details include latency
 - `EDG-UC03` [P2] Tenant user receives only realtime events of the same tenant (EDG-R07)
   - Given connections for two tenants, when an event for tenant A is broadcast, then only the tenant A connection receives it
   - Given a slow full client channel, when an event is broadcast, then the fan-out is not blocked
-- `EDG-UC04` [P3] Operator generates scalable chaos load through the public API (EDG-R09)
-  - Given the load generator runs against the stack, when it creates mutations, then every mutation is a gateway API call with a unique idempotency key
-  - Given a chaos input proposal, when it writes directly to a service database, then it is rejected as invalid
+- `EDG-UC05` [P2] Orchestrator stops a service and the process exits within the termination grace even when telemetry or upstreams are down (EDG-R10)
+  - Given the OTLP collector is unreachable, when SIGTERM arrives, then the process exits within the telemetry shutdown budget
+  - Given an in-flight slow request, when SIGTERM arrives, then HTTP drain aborts at its own deadline instead of consuming the whole grace
 
 ## identity (IAM) - Credential authentication, sessions, MFA, invites, signed authorization tokens and wallet account grants.
 - **User**: id, provider_id, partner_id, email, name, password_hash, role, status, created_at
@@ -60,12 +64,14 @@
 - `IAM-R11` authz mints tokens only for known roles and non-empty user, tenant and session identity, embedding the scopes resolved from the role.
 - `IAM-R12` The role catalog grants system_admin wildcard, provider/operator operational scopes, partner_user only portal read, viewer only directory read, and unknown roles are not mintable.
 - `IAM-R13` Account grants require tenant, user and account IDs, are unique by that tuple, and grant checks are always scoped to the same tenant.
+- `IAM-R14` Login attempts are throttled per provider and email: after 5 consecutive failures the key is locked for 60 seconds, further attempts are rejected with too-many-requests before credential checks, and a successful login clears the counter.
 
 **Stories:**
-- `IAM-UC01` [P1] User logs in with password and optional MFA (IAM-R01, IAM-R02, IAM-R03, IAM-R04)
+- `IAM-UC01` [P1] User logs in with password and optional MFA (IAM-R01, IAM-R02, IAM-R03, IAM-R04, IAM-R14)
   - Given an active user with a valid bcrypt password, when login succeeds, then a 12-hour session is created and a signed token is minted
   - Given MFA enabled and no code, when login is attempted, then only an MFA challenge is returned
   - Given an unknown tenant slug or wrong password, when login is attempted, then the result is unauthorized
+  - Given 5 consecutive failed logins for a key, when another attempt arrives within 60 seconds, then it is rejected as too-many-requests before checking credentials
 - `IAM-UC02` [P1] Administrator provisions users and controls sessions (IAM-R05, IAM-R06, IAM-R07)
   - Given a provider_admin actor, when creating a system_admin is attempted, then it is forbidden
   - Given a blocked user, when login is attempted, then it is unauthorized
@@ -791,7 +797,7 @@
 - [x] `T22` Adopted edge routing and authentication (EDG-UC01, P1) **MVP** after T01
 - [x] `T23` Adopted edge platform health (EDG-UC02, P2) after T22
 - [x] `T24` Adopted tenant realtime fan-out (EDG-UC03, P2) after T22
-- [x] `T25` Adopted public edge checkout (EDG-UC04, P3) after T22
+- [x] `T25` Adopted public edge checkout (EDG-UC04, P1) **MVP** after T22
 - [x] `T26` Adopted password and MFA login (IAM-UC01, P1) **MVP** after T01
 - [x] `T27` Adopted user and session administration (IAM-UC02, P1) **MVP** after T26
 - [x] `T28` Adopted user invites (IAM-UC03, P1) **MVP** after T27
@@ -817,11 +823,14 @@
 - [x] `T48` Document second-wave GoF decisions (setup, -) after T45, T46, T47
 - [x] `T49` Build parallel API-driven load generator CLI (setup, -)
 - [x] `T50` Validate load generator against the running stack and document usage (setup, -) after T49
+- [x] `T51` Bounded telemetry shutdown in pkg/platform (deadline even for context.Background callers) (EDG-UC05, P2) after T50
+- [x] `T52` Bounded HTTP drain budget in RunHTTP (env-configurable, default below orchestrator grace) (EDG-UC05, P2) after T50
 
 ## Changelog (features)
 - `001-gof-restructure` [done] Introduce GoF Builder, Factory, Strategy, Command and Template Method structures while adding queued full sandbox refunds. (adds: PAY-R15a, PAY-R15b, PAY-R15c; changes: PAY-R03, PAY-R04)
 - `002-gof-second-wave` [done] Introduce State, Chain of Responsibility, Mediator and Decorator structural seams while explicitly rejecting forced use of the remaining GoF patterns. (changes: PAY-R03, PAY-R15a)
 - `003-load-seed` [done] Add an API-driven parallel load generator CLI (cmd/loadseed) for chaos/load testing; no business behavior changes, tooling only. (adds: EDG-R09)
+- `004-graceful-shutdown` [done] Bounded graceful shutdown - telemetry flush and HTTP drain get hard deadlines so SIGTERM never hits SIGKILL (adds: EDG-R10)
 
 ---
 Gate status: OK

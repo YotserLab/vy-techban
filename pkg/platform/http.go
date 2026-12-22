@@ -36,7 +36,13 @@ func RunHTTP(ctx context.Context, addr string, handler http.Handler, log *slog.L
 	}()
 	select {
 	case <-ctx.Done():
-		shCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		// EDG-R10: drain budget stays well below the orchestrator kill
+		// grace so NATS/DB/telemetry cleanup still has time to run.
+		budget, err := time.ParseDuration(Env("HTTP_SHUTDOWN_TIMEOUT", "3s"))
+		if err != nil || budget <= 0 {
+			budget = 3 * time.Second
+		}
+		shCtx, cancel := context.WithTimeout(context.Background(), budget)
 		defer cancel()
 		log.Info("shutting down")
 		return srv.Shutdown(shCtx)
