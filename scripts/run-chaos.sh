@@ -255,16 +255,22 @@ run_exp13() {
   echo ">> Exp 13: OOM kill por limite de memória (wallet-service)"
   echo "   Hipótese: OOMKilled observável + restart limpo + sem estado corrompido."
   orig=$(kubectl -n "$NS" get deploy wallet-service -o jsonpath='{.spec.template.spec.containers[0].resources}')
-  echo ">> Aplicando memory limit 32Mi (vai induzir OOM)..."
+  echo ">> Aplicando memory limit 20Mi (vai induzir OOM)..."
+  op=replace; [ -z "$orig" ] && op=add
   kubectl -n "$NS" patch deploy wallet-service --type=json \
-    -p='[{"op":"replace","path":"/spec/template/spec/containers/0/resources","value":{"limits":{"memory":"32Mi"},"requests":{"memory":"16Mi"}}}]' >/dev/null 2>&1
-  sleep 25
+    -p="[{\"op\":\"$op\",\"path\":\"/spec/template/spec/containers/0/resources\",\"value\":{\"limits\":{\"memory\":\"20Mi\"},\"requests\":{\"memory\":\"10Mi\"}}}]" >/dev/null 2>&1 || echo "   (patch falhou)"
+  sleep 30
   st=$(kubectl -n "$NS" get pods -l app.kubernetes.io/name=wallet-service \
        -o jsonpath='{.items[0].status.containerStatuses[0].lastState}' 2>/dev/null)
-  echo "   [check] lastState do container: ${st:-<vazio — pod pode não ter OOMado>}"
+  echo "   [check] lastState do container: ${st:-<vazio — 20Mi pode bastar para o binário Go idle>}"
   echo ">> Revertendo limites originais..."
-  kubectl -n "$NS" patch deploy wallet-service --type=json \
-    -p="[{"op":"replace","path":"/spec/template/spec/containers/0/resources","value":${orig:-{}}}]" >/dev/null 2>&1
+  if [ -n "$orig" ]; then
+    kubectl -n "$NS" patch deploy wallet-service --type=json \
+      -p="[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/resources\",\"value\":${orig}}]" >/dev/null 2>&1 || echo "   (revert falhou — verificar manualmente)"
+  else
+    kubectl -n "$NS" patch deploy wallet-service --type=json \
+      -p='[{"op":"remove","path":"/spec/template/spec/containers/0/resources"}]' >/dev/null 2>&1 || echo "   (revert falhou — verificar manualmente)"
+  fi
   wait_ready wallet-service
 }
 

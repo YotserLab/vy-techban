@@ -863,3 +863,17 @@ Sweep geral "produção" pedido pelo usuário — pontas soltas fechadas:
   distingue replay de criação — evidência mais forte possível.
 - Nota: cluster recriado pelo usuário (k8s-down/up) — seed precisa ser reaplicado
   via port-forward após recriação.
+
+## 2026-12-22 (12) — Série final de chaos: resultados honestos
+
+- exp13 corrigido: patch de revert falhava com op replace em deployment sem
+  resources originais (path inexistente + set -e matava a suíte); agora usa
+  add/remove conforme o caso e nunca aborta a rodada. Resultado do OOM em si:
+  INCONCLUSIVO — binários Go idle cabem em 20-32Mi; lastState vazio. Rodada
+  anterior deixou o patch pendurado (limpeza manual necessária) — lição:
+  experimentos que mutam spec precisam de cleanup garantido (trap).
+- exp14 (deploy sob falha): rollout convergiu com pod morto no meio — PASSOU.
+- exp15 (rotação de secret): rodada cortada por timeout do harness (duas
+  rotações completas passam de 200s) — não medido, não quebra a suíte.
+- exp17 (degradação sustentada 60s): gateway firme em 200 em todas as probes,
+  person restaurado — PASSOU.
